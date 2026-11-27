@@ -7,6 +7,7 @@
 <title>Quiz ao Vivo</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="config.js"></script>
 <style>
 :root{
   --bg:#0f1124;--bg2:#161936;--card:#1c2042;--line:#2c3163;--text:#f3f4ff;--muted:#a3a8cf;
@@ -220,15 +221,8 @@ textarea.input{resize:vertical;min-height:64px}
 <body>
 <div id="app"></div>
 <script>
-/* ==========================================================================
-   CONFIGURAÇÃO — cole aqui os dados do seu projeto Supabase
-   (Project Settings → API). Deixe vazio para rodar em MODO DEMONSTRAÇÃO
-   (dados no navegador; participantes só em outras abas do mesmo navegador).
-   ========================================================================== */
-const CONFIG = {
-  SUPABASE_URL: '',       // ex.: 'https://abcdefgh.supabase.co'
-  SUPABASE_ANON_KEY: '',  // chave "anon" / "publishable"
-};
+/* Configuração do Supabase: edite o arquivo config.js (sem ele, roda em MODO DEMONSTRAÇÃO). */
+const CONFIG = Object.assign({ SUPABASE_URL: '', SUPABASE_ANON_KEY: '' }, window.DATAHOOT_CONFIG || {});
 const USE_SUPABASE = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY);
 
 /* ===== Utilidades ===== */

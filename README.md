@@ -1,39 +1,26 @@
-# Quiz ao Vivo
+# Datahoot — Quiz ao Vivo
 
 App web estilo Kahoot. O apresentador cadastra as perguntas antes, abre uma sala com QR code e PIN, e os participantes respondem pelo celular. O resultado de cada pergunta só aparece quando o apresentador manda mostrar.
 
-São 3 arquivos:
-
 | Arquivo | O que é |
 |---|---|
-| `index.html` | O app inteiro: administração, telão e tela do celular |
-| `schema.sql` | Banco de dados, regras de segurança e pontuação para o Supabase |
+| `index.html` | O app inteiro: administração, telão (desktop) e celular |
+| `config.js` | URL e chave do Supabase (vazio = modo demonstração) |
+| `supabase/migrations/` | Banco de dados, regras de segurança e pontuação |
 | `README.md` | Este guia |
 
 ## Testar agora (modo demonstração)
 
 Abra o `index.html` no navegador, sem configurar nada. Ele roda com os dados salvos no próprio navegador e já traz um quiz de exemplo. Para simular um participante, use o botão **"Abrir como participante ↗"** do telão, que abre outra aba. Nesse modo, o participante precisa estar em outra aba do **mesmo navegador**.
 
-## Colocar no ar com celulares (Supabase)
+## Colocar no ar com celulares (Supabase + GitHub Pages)
 
-1. **Crie um projeto** em [supabase.com](https://supabase.com). O plano gratuito serve.
-2. **Rode o banco.** No menu, abra **SQL Editor → New query**, cole todo o conteúdo de `schema.sql` e clique em **Run**.
-3. **Crie o login do apresentador.** Vá em **Authentication → Users → Add user → Create new user**, informe e-mail e senha e marque *Auto Confirm User*.
-4. **Feche o cadastro público.** Em **Authentication → Sign In / Providers**, desligue *Allow new users to sign up*.
+1. **Conecte o repositório ao Supabase.** No projeto, vá em **Project Settings → Integrations → GitHub Integration**, escolha `captainscarps/Datahoot-` e deixe a branch de produção como `main`. A cada push na `main`, o Supabase roda as migrations novas de `supabase/migrations/`. Se preferir não usar a integração, cole o arquivo da migration no **SQL Editor** e clique em **Run**.
+2. **Crie o login do apresentador.** Vá em **Authentication → Users → Add user → Create new user**, informe e-mail e senha e marque *Auto Confirm User*.
+3. **Feche o cadastro público.** Em **Authentication → Sign In / Providers**, desligue *Allow new users to sign up*.
    ⚠️ Esse passo é importante: qualquer usuário logado tem acesso de apresentador.
-5. **Copie as chaves.** Em **Project Settings → API**, copie a *Project URL* e a chave *anon / publishable*. Cole as duas no topo do `index.html`:
-   ```js
-   const CONFIG = {
-     SUPABASE_URL: 'https://xxxx.supabase.co',
-     SUPABASE_ANON_KEY: 'eyJhbGciOi...',
-   };
-   ```
-   A chave anon foi feita para ficar no front-end. Quem protege os dados são as regras do `schema.sql`.
-6. **Publique o `index.html`** em qualquer hospedagem estática com HTTPS:
-   - **GitHub Pages:** suba o arquivo num repositório e ative em Settings → Pages.
-   - **Netlify Drop:** arraste a pasta em app.netlify.com/drop.
-
-O QR code aponta para o mesmo endereço em que o telão está aberto. Por isso, apresente sempre a partir da URL publicada, e não do arquivo local.
+4. **Preencha o `config.js`.** Use a *Project URL* (em **Project Settings → Data API** ou no botão **Connect**) e a chave *publishable* ou *anon* (em **Project Settings → API Keys**). A chave publishable foi feita para ficar no front-end; quem protege os dados são as regras do banco. Nunca use a chave *secret* ou *service_role*.
+5. **Publique.** O GitHub Pages serve a `main` em `https://captainscarps.github.io/Datahoot-/`, e esse é o endereço que vai no QR code. Apresente sempre a partir dele.
 
 ## Como usar
 

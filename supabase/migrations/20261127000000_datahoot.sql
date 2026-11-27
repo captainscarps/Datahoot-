@@ -1,7 +1,7 @@
 -- =====================================================================
--- Quiz ao Vivo — schema do Supabase
--- Cole tudo no SQL Editor do Supabase e clique em "Run".
--- Pode rodar de novo sem problema (é idempotente).
+-- Datahoot (Quiz ao Vivo) — schema do Supabase
+-- Aplicado automaticamente pela integração GitHub do Supabase a cada push na main.
+-- Também pode ser colado no SQL Editor; é idempotente (pode rodar de novo).
 -- =====================================================================
 
 create extension if not exists pgcrypto;
