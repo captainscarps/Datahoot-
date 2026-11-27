@@ -85,6 +85,24 @@ textarea.input{resize:vertical;min-height:64px}
 .qc-actions{display:flex;gap:8px;margin-top:auto;padding-top:12px;flex-wrap:wrap}
 .empty{text-align:center;padding:40px}
 
+/* Navegação e usuários */
+.nav{display:flex;gap:4px}
+.nav a{padding:.45em .8em;border-radius:10px;text-decoration:none;color:var(--muted);font-weight:700;font-size:.95rem}
+.nav a:hover{color:var(--text)}
+.nav a.on{background:var(--card);color:var(--text)}
+@media (max-width:560px){.who{display:none}.topbar .logo img{height:26px}}
+.users-grid{display:grid;grid-template-columns:minmax(280px,380px) 1fr;gap:16px;align-items:start}
+@media (max-width:760px){.users-grid{grid-template-columns:1fr}}
+.h-card{font-size:1.15rem;margin-bottom:14px}
+.pw{display:flex;gap:8px}
+.pw .icon{height:auto;width:46px;flex:none}
+.ulist{display:flex;flex-direction:column}
+.urow{display:flex;align-items:center;gap:8px;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.urow:first-child{border-top:0}
+.uinfo{flex:1;min-width:150px}
+.uname{font-weight:800}
+.sel-s{width:auto;padding:.45em .6em;font-size:14px}
+
 /* Editor */
 .qedit{margin-top:14px;transition:box-shadow .2s}
 .qedit.has-error{box-shadow:0 0 0 2px var(--bad)}
@@ -229,7 +247,8 @@ textarea.input{resize:vertical;min-height:64px}
 /* Configuração do Supabase: edite o arquivo config.js (sem ele, roda em MODO DEMONSTRAÇÃO). */
 const CONFIG = Object.assign({ SUPABASE_URL: '', SUPABASE_ANON_KEY: '', LOGIN_DOMAIN: 'datahoot.app' }, window.DATAHOOT_CONFIG || {});
 // Permite entrar com nome de usuário: "usuarioX" vira "usuariox@<LOGIN_DOMAIN>" (o Supabase exige e-mail)
-const toLoginEmail = v => { v = String(v).trim(); return v.includes('@') ? v : v.toLowerCase() + '@' + CONFIG.LOGIN_DOMAIN; };
+const toLoginEmail = v => { v = String(v).trim(); return v.includes('@') ? v.toLowerCase() : v.toLowerCase() + '@' + CONFIG.LOGIN_DOMAIN; };
+const loginOf = email => String(email || '').endsWith('@' + CONFIG.LOGIN_DOMAIN) ? email.split('@')[0] : email;
 const USE_SUPABASE = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY);
 
 /* ===== Utilidades ===== */
@@ -249,11 +268,13 @@ const isDup = e => e?.code === '23505' || /duplicate key|unique/i.test(e?.messag
 function errMsg(e) {
   const m = (e && (e.message || e.error_description)) || String(e);
   if (/Invalid login/i.test(m)) return 'Usuário ou senha inválidos.';
-  if (/row-level security/i.test(m)) return 'Ação não permitida (a sala pode ter sido encerrada).';
+  if (/row-level security/i.test(m)) return 'Ação não permitida (sem permissão ou sala encerrada).';
+  if (/User already registered/i.test(m)) return 'Esse usuário já existe.';
   if (/Failed to fetch|NetworkError/i.test(m)) return 'Sem conexão com o servidor. Tente novamente.';
   return m;
 }
 function toast(msg, kind = '') {
+  document.querySelectorAll('.toast').forEach(x => x.remove());
   const t = document.createElement('div');
   t.className = 'toast ' + kind; t.textContent = msg;
   document.body.appendChild(t);
@@ -277,6 +298,36 @@ function makeSupabaseApi() {
     async getUser() { const { data } = await sb.auth.getSession(); return data.session?.user ?? null; },
     async signIn(email, password) { must(await sb.auth.signInWithPassword({ email, password })); },
     async signOut() { await sb.auth.signOut(); },
+    async getProfile() {
+      const { data } = await sb.auth.getSession(); const uid = data.session?.user?.id;
+      if (!uid) return null;
+      return must(await sb.from('apresentadores').select('*').eq('user_id', uid).maybeSingle());
+    },
+    async listUsers() { return must(await sb.from('apresentadores').select('*').order('created_at')); },
+    async createUser({ nome, login, senha, papel }) {
+      const email = toLoginEmail(login);
+      // Cliente temporário: cria a conta sem derrubar a sessão do administrador
+      const tmp = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'datahoot-cadastro' },
+      });
+      const { data, error } = await tmp.auth.signUp({ email, password: senha, options: { data: { nome } } });
+      let existente = false;
+      if (error) {
+        if (/already|exist/i.test(error.message)) existente = true;
+        else if (/not allowed|disabled/i.test(error.message)) throw new Error('No Supabase, ligue "Allow new users to sign up" (Authentication → Sign In / Providers).');
+        else if (/rate limit/i.test(error.message)) throw new Error('Limite de e-mails do Supabase atingido. Desligue "Confirm email" em Authentication → Sign In / Providers → Email e tente de novo.');
+        else if (/password/i.test(error.message)) throw new Error('Senha recusada pelo Supabase: ' + error.message);
+        else throw error;
+      } else if (!data.user || (data.user.identities && data.user.identities.length === 0)) existente = true;
+      try { if (data?.session) await tmp.auth.signOut(); } catch {}
+      // Garante acesso, confirmação e a senha informada (também cobre contas que já existiam)
+      const uid = must(await sb.rpc('qav_dar_acesso', { p_email: email, p_papel: papel, p_nome: nome || '' }));
+      if (existente || !data?.session) must(await sb.rpc('qav_definir_senha', { p_user: uid, p_senha: senha }));
+      return { existente };
+    },
+    async updateUser(id, patch) { must(await sb.from('apresentadores').update(patch).eq('user_id', id)); },
+    async removeUser(id) { must(await sb.from('apresentadores').delete().eq('user_id', id)); },
+    async setPassword(id, senha) { must(await sb.rpc('qav_definir_senha', { p_user: id, p_senha: senha })); },
     async listQuizzes() {
       const rows = must(await sb.from('quizzes').select('id,titulo,descricao,updated_at,perguntas(count)').order('updated_at', { ascending: false }));
       return rows.map(q => ({ ...q, total: q.perguntas?.[0]?.count ?? 0 }));
@@ -344,7 +395,10 @@ function makeLocalApi() {
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
   let db = read();
   if (!db) { db = seed(); localStorage.setItem(KEY, JSON.stringify(db)); }
-  const sync = () => { db = read() || db; };
+  const DEMO_ADMIN = { user_id: 'demo', email: 'demo@local', nome: 'Administrador (demo)', papel: 'admin', created_at: nowIso() };
+  const ensureAdmin = () => { db.apresentadores ||= []; if (!db.apresentadores.some(u => u.user_id === 'demo')) db.apresentadores.unshift(DEMO_ADMIN); };
+  ensureAdmin(); localStorage.setItem(KEY, JSON.stringify(db));
+  const sync = () => { db = read() || db; ensureAdmin(); };
   const commit = events => {
     localStorage.setItem(KEY, JSON.stringify(db));
     events.forEach(ev => { bc?.postMessage(ev); subs.forEach(f => f(ev)); });
@@ -364,7 +418,7 @@ function makeLocalApi() {
     return {
       quizzes: [{ id: qid, titulo: 'Quiz de demonstração', descricao: 'Exemplo para testar o fluxo', created_at: t, updated_at: t }],
       perguntas: P.map(([texto, opcoes, correta, tempo], i) => ({ id: uuid(), quiz_id: qid, ordem: i, texto, opcoes, correta, tempo })),
-      sessoes: [], jogadores: [], respostas: [],
+      sessoes: [], jogadores: [], respostas: [], apresentadores: [],
     };
   }
 
@@ -372,6 +426,19 @@ function makeLocalApi() {
     mode: 'demo',
     async getUser() { return { id: 'demo', email: 'demo@local' }; },
     async signIn() {}, async signOut() {},
+    async getProfile() { sync(); return out(db.apresentadores.find(u => u.user_id === 'demo') || DEMO_ADMIN); },
+    async listUsers() { sync(); return out(db.apresentadores); },
+    async createUser({ nome, login, senha, papel }) {
+      sync(); const email = toLoginEmail(login);
+      if (!senha || senha.length < 6) return fail('A senha precisa ter pelo menos 6 caracteres');
+      const ex = db.apresentadores.find(u => u.email === email);
+      if (ex) Object.assign(ex, { papel, nome: nome || ex.nome });
+      else db.apresentadores.push({ user_id: uuid(), email, nome: nome || null, papel, created_at: nowIso() });
+      commit([]); return out({ existente: !!ex });
+    },
+    async updateUser(id, patch) { sync(); Object.assign(db.apresentadores.find(u => u.user_id === id) || {}, patch); commit([]); return out(null); },
+    async removeUser(id) { sync(); db.apresentadores = db.apresentadores.filter(u => u.user_id !== id); commit([]); return out(null); },
+    async setPassword(id, senha) { if (!senha || senha.length < 6) return fail('A senha precisa ter pelo menos 6 caracteres'); return out(null); },
     async listQuizzes() {
       sync();
       return out(db.quizzes.map(q => ({ ...q, total: db.perguntas.filter(p => p.quiz_id === q.id).length }))
@@ -462,6 +529,7 @@ function makeLocalApi() {
    ROTEAMENTO
    ========================================================================== */
 let api;
+let perfil = null; // { user_id, email, nome, papel }
 let cleanups = [];
 const onLeave = fn => cleanups.push(fn);
 function clearPage() { cleanups.forEach(f => { try { f(); } catch {} }); cleanups = []; }
@@ -472,7 +540,10 @@ async function route() {
   if (params.has('sala')) return pagePlayer(params.get('sala'));
   const user = await api.getUser();
   if (!user) return pageLogin();
+  try { perfil = await api.getProfile(); } catch (e) { perfil = null; }
+  if (!perfil) return pageNoAccess(user);
   const [, r, id] = location.hash.split('/');
+  if (r === 'usuarios') return perfil.papel === 'admin' ? pageUsers() : pageHome();
   if (r === 'editar') return pageEditor(id && id !== 'novo' ? id : null);
   if (r === 'apresentar' && id) return pageHost(id);
   return pageHome();
@@ -480,11 +551,97 @@ async function route() {
 window.addEventListener('hashchange', route);
 
 function shell(inner) {
-  return `<header class="topbar"><a class="logo" href="#/"><img src="logo.png" alt="Datahoot!"></a>
-    <div class="row">${api.mode === 'demo' ? '<span class="badge">Modo demonstração</span>' : '<button class="btn ghost small" id="logout">Sair</button>'}</div>
+  const aba = location.hash.startsWith('#/usuarios') ? 'usuarios' : 'quizzes';
+  return `<header class="topbar">
+    <div class="row" style="gap:18px"><a class="logo" href="#/"><img src="logo.png" alt="Datahoot!"></a>
+      <nav class="nav"><a href="#/" class="${aba === 'quizzes' ? 'on' : ''}">Quizzes</a>${perfil?.papel === 'admin' ? `<a href="#/usuarios" class="${aba === 'usuarios' ? 'on' : ''}">Usuários</a>` : ''}</nav></div>
+    <div class="row">
+      ${api.mode === 'demo' ? '<span class="badge">Modo demonstração</span>' : ''}
+      ${perfil ? `<span class="muted small who">${esc(perfil.nome || loginOf(perfil.email))}</span>` : ''}
+      ${api.mode === 'demo' ? '' : '<button class="btn ghost small" id="logout">Sair</button>'}
+    </div>
   </header><main class="wrap" id="main">${inner}</main>`;
 }
 function bindShell() { const l = $('#logout'); if (l) l.onclick = async () => { await api.signOut(); location.hash = '#/'; route(); }; }
+
+/* ===== Conta sem acesso ===== */
+function pageNoAccess(user) {
+  app.innerHTML = `<div class="center-screen"><div class="card auth" style="text-align:center">
+    <div class="logo big"><img src="logo.png" alt="Datahoot!"></div>
+    <h2>Sem acesso</h2>
+    <p class="muted">A conta <b>${esc(loginOf(user.email))}</b> não está liberada para usar o Datahoot!.<br>Peça a um administrador para adicionar você em <b>Usuários</b>.</p>
+    <button class="btn block" id="sair">Sair</button>
+  </div></div>`;
+  $('#sair').onclick = async () => { await api.signOut(); location.hash = '#/'; route(); };
+}
+
+/* ===== Administração de usuários ===== */
+async function pageUsers() {
+  app.innerHTML = shell('<div class="loading">Carregando…</div>'); bindShell();
+  const m = $('#main');
+  const papelOpts = sel => `<option value="apresentador" ${sel === 'apresentador' ? 'selected' : ''}>Apresentador</option><option value="admin" ${sel === 'admin' ? 'selected' : ''}>Administrador</option>`;
+  async function load() {
+    let users = [];
+    try { users = await api.listUsers(); } catch (e) { toast(errMsg(e), 'bad'); }
+    m.innerHTML = `
+      <div class="page-head"><div><h1>Usuários</h1><p class="muted" style="margin:0">Quem pode entrar para cadastrar e apresentar quizzes.</p></div></div>
+      <div class="users-grid">
+        <form class="card" id="fnew" autocomplete="off">
+          <h2 class="h-card">Novo usuário</h2>
+          <div class="field"><label>Nome (opcional)</label><input class="input" name="nome" maxlength="60" placeholder="Ex.: Equipe GEPLANE"></div>
+          <div class="field"><label>Usuário ou e-mail</label><input class="input" name="login" required maxlength="80" autocapitalize="none" spellcheck="false" placeholder="Ex.: usuarioGEPLANE"></div>
+          <div class="field"><label>Senha (mín. 6 caracteres)</label>
+            <div class="pw"><input class="input" name="senha" type="password" required minlength="6" autocomplete="new-password"><button type="button" class="icon" data-eye title="Mostrar senha">👁</button></div></div>
+          <div class="field"><label>Perfil</label><select class="input" name="papel">${papelOpts('apresentador')}</select>
+            <span class="muted small">Apresentador cria e apresenta quizzes. Administrador também gerencia usuários.</span></div>
+          <button class="btn pri block">Criar usuário</button>
+        </form>
+        <div class="card">
+          <h2 class="h-card">Com acesso <span class="muted">(${users.length})</span></h2>
+          <div class="ulist">${users.map(u => {
+            const eu = u.user_id === perfil.user_id;
+            return `<div class="urow" data-id="${u.user_id}" data-nome="${esc(u.nome || loginOf(u.email))}">
+              <div class="uinfo"><div class="uname">${esc(u.nome || loginOf(u.email))}${eu ? ' <span class="muted small">(você)</span>' : ''}</div><div class="muted small">${esc(loginOf(u.email))}</div></div>
+              <select class="input sel-s" data-papel ${eu ? 'disabled title="Você não pode mudar o próprio perfil"' : ''}>${papelOpts(u.papel)}</select>
+              <button class="btn small" data-pw>Trocar senha</button>
+              ${eu ? '' : '<button class="btn small ghost danger" data-rm>Remover</button>'}
+            </div>`; }).join('') || '<p class="muted">Ninguém ainda.</p>'}</div>
+        </div>
+      </div>`;
+
+    const f = $('#fnew');
+    f.querySelector('[data-eye]').onclick = () => { f.senha.type = f.senha.type === 'password' ? 'text' : 'password'; };
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const dados = { nome: f.nome.value.trim(), login: f.login.value.trim(), senha: f.senha.value, papel: f.papel.value };
+      if (dados.senha.length < 6) return toast('A senha precisa ter pelo menos 6 caracteres.', 'bad');
+      const b = f.querySelector('button.pri'); b.disabled = true; b.textContent = 'Criando…';
+      try {
+        const r = await api.createUser(dados);
+        toast(r.existente ? `Conta "${dados.login}" já existia: acesso liberado e senha atualizada.` : `Usuário "${dados.login}" criado!`, 'ok');
+        load();
+      } catch (err) { toast(errMsg(err), 'bad'); b.disabled = false; b.textContent = 'Criar usuário'; }
+    };
+    m.querySelectorAll('.urow').forEach(row => {
+      const id = row.dataset.id, nome = row.dataset.nome;
+      row.querySelector('[data-papel]').onchange = async e => {
+        try { await api.updateUser(id, { papel: e.target.value }); toast('Perfil atualizado.', 'ok'); }
+        catch (err) { toast(errMsg(err), 'bad'); load(); }
+      };
+      row.querySelector('[data-pw]').onclick = async () => {
+        const senha = prompt(`Nova senha para ${nome} (mínimo 6 caracteres):`);
+        if (senha == null) return;
+        try { await api.setPassword(id, senha); toast('Senha alterada.', 'ok'); } catch (err) { toast(errMsg(err), 'bad'); }
+      };
+      const rm = row.querySelector('[data-rm]');
+      if (rm) rm.onclick = async () => {
+        if (!confirm(`Remover o acesso de ${nome}? A pessoa não conseguirá mais entrar no Datahoot!.`)) return;
+        try { await api.removeUser(id); toast('Acesso removido.', 'ok'); load(); } catch (err) { toast(errMsg(err), 'bad'); }
+      };
+    });
+  }
+  load();
+}
 
 /* ===== Login do apresentador ===== */
 function pageLogin() {

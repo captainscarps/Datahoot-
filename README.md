@@ -15,12 +15,30 @@ Abra o `index.html` no navegador, sem configurar nada. Ele roda com os dados sal
 
 ## Colocar no ar com celulares (Supabase + GitHub Pages)
 
-1. **Conecte o repositório ao Supabase.** No projeto, vá em **Project Settings → Integrations → GitHub Integration**, escolha `captainscarps/Datahoot-` e deixe a branch de produção como `main`. A cada push na `main`, o Supabase roda as migrations novas de `supabase/migrations/`. Se preferir não usar a integração, cole o arquivo da migration no **SQL Editor** e clique em **Run**.
-2. **Crie o login do apresentador.** Vá em **Authentication → Users → Add user → Create new user**, informe e-mail e senha e marque *Auto Confirm User*.
-3. **Feche o cadastro público.** Em **Authentication → Sign In / Providers**, desligue *Allow new users to sign up*.
-   ⚠️ Esse passo é importante: qualquer usuário logado tem acesso de apresentador.
-4. **Preencha o `config.js`.** Use a *Project URL* (em **Project Settings → Data API** ou no botão **Connect**) e a chave *publishable* ou *anon* (em **Project Settings → API Keys**). A chave publishable foi feita para ficar no front-end; quem protege os dados são as regras do banco. Nunca use a chave *secret* ou *service_role*.
-5. **Publique.** O GitHub Pages serve a `main` em `https://captainscarps.github.io/Datahoot-/`, e esse é o endereço que vai no QR code. Apresente sempre a partir dele.
+1. **Rode as migrations.** No **SQL Editor** do Supabase, rode na ordem os arquivos de `supabase/migrations/`:
+   1. `20261127000000_datahoot.sql`: tabelas do jogo, pontuação e tempo real.
+   2. `20261127200000_usuarios_admin.sql`: lista de acesso e área de usuários.
+
+   Os dois podem ser rodados de novo sem problema. Se a integração GitHub do Supabase estiver ativa, ela aplica as migrations sozinha.
+2. **Crie o primeiro administrador.** Vá em **Authentication → Users → Add user**, informe e-mail e senha e marque *Auto Confirm User*. Quem já existia nessa lista quando a segunda migration rodou virou administrador automaticamente. Se você criar o primeiro usuário depois, rode a segunda migration de novo.
+3. **Configure o cadastro** em **Authentication → Sign In / Providers**:
+   - Ligue *Allow new users to sign up*. A área de usuários do app usa o cadastro do Supabase.
+   - Em **Email**, desligue *Confirm email*. Os logins por nome de usuário usam e-mails internos que não recebem mensagens.
+
+   Mesmo com o cadastro aberto, uma conta criada fora do app **não acessa nada**, porque só entra quem está na lista de acesso.
+4. **Preencha o `config.js`** com a *Project URL* e a chave *publishable* ou *anon*. Nunca use a chave *secret* ou *service_role*.
+5. **Publique.** O GitHub Pages serve a `main` em `https://captainscarps.github.io/Datahoot-/`.
+
+## Usuários (somente administradores)
+
+No menu **Usuários** do app, o administrador pode:
+- **Criar usuários** com nome de usuário (ex.: `usuarioGEPLANE`) ou e-mail, senha e perfil. Os perfis são:
+  - **Apresentador:** cria e apresenta quizzes.
+  - **Administrador:** também gerencia usuários.
+- **Trocar a senha** de qualquer usuário da lista.
+- **Mudar o perfil** ou **remover o acesso**. Ninguém consegue alterar o próprio perfil nem se remover.
+
+Se a conta já existir no Supabase, o app só libera o acesso e define a senha informada.
 
 ## Como usar
 
