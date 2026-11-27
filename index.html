@@ -222,7 +222,9 @@ textarea.input{resize:vertical;min-height:64px}
 <div id="app"></div>
 <script>
 /* Configuração do Supabase: edite o arquivo config.js (sem ele, roda em MODO DEMONSTRAÇÃO). */
-const CONFIG = Object.assign({ SUPABASE_URL: '', SUPABASE_ANON_KEY: '' }, window.DATAHOOT_CONFIG || {});
+const CONFIG = Object.assign({ SUPABASE_URL: '', SUPABASE_ANON_KEY: '', LOGIN_DOMAIN: 'datahoot.app' }, window.DATAHOOT_CONFIG || {});
+// Permite entrar com nome de usuário: "usuarioX" vira "usuariox@<LOGIN_DOMAIN>" (o Supabase exige e-mail)
+const toLoginEmail = v => { v = String(v).trim(); return v.includes('@') ? v : v.toLowerCase() + '@' + CONFIG.LOGIN_DOMAIN; };
 const USE_SUPABASE = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY);
 
 /* ===== Utilidades ===== */
@@ -241,7 +243,7 @@ const calcPontos = (correta, decorridoS, tempo) => correta ? Math.round(1000 - 5
 const isDup = e => e?.code === '23505' || /duplicate key|unique/i.test(e?.message || '');
 function errMsg(e) {
   const m = (e && (e.message || e.error_description)) || String(e);
-  if (/Invalid login/i.test(m)) return 'E-mail ou senha inválidos.';
+  if (/Invalid login/i.test(m)) return 'Usuário ou senha inválidos.';
   if (/row-level security/i.test(m)) return 'Ação não permitida (a sala pode ter sido encerrada).';
   if (/Failed to fetch|NetworkError/i.test(m)) return 'Sem conexão com o servidor. Tente novamente.';
   return m;
@@ -486,7 +488,7 @@ function pageLogin() {
     <div class="logo big">Quiz<b>aoVivo</b></div>
     <p class="muted" style="text-align:center;margin:0">Área do apresentador</p>
     <form id="f">
-      <div class="field"><label>E-mail</label><input class="input" name="email" type="email" autocomplete="username" required></div>
+      <div class="field"><label>Usuário ou e-mail</label><input class="input" name="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
       <div class="field"><label>Senha</label><input class="input" name="pw" type="password" autocomplete="current-password" required></div>
       <button class="btn pri lg block">Entrar</button>
     </form>
@@ -498,7 +500,7 @@ function pageLogin() {
   </div></div>`;
   $('#f').onsubmit = async e => {
     e.preventDefault(); const f = e.target, b = f.querySelector('button'); b.disabled = true;
-    try { await api.signIn(f.email.value.trim(), f.pw.value); route(); }
+    try { await api.signIn(toLoginEmail(f.email.value), f.pw.value); route(); }
     catch (err) { toast(errMsg(err), 'bad'); b.disabled = false; }
   };
   $('#fp').onsubmit = e => { e.preventDefault(); const v = e.target.pin.value.replace(/\D/g, ''); if (v.length === 6) location.search = '?sala=' + v; };
