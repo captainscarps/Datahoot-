@@ -373,10 +373,12 @@ function makeSupabaseApi() {
     async listAnswers(sessao_id, pergunta_id) {
       return must(await sb.from('respostas').select('jogador_id,opcao,correta,pontos,pergunta_id').eq('sessao_id', sessao_id).eq('pergunta_id', pergunta_id));
     },
-    subscribe(sessaoId, h, { answers = false } = {}) {
+    // players/answers: só o telão assina. Celulares assinam apenas a sessão, para não multiplicar
+    // mensagens do Realtime (cada resposta geraria 1 mensagem para cada celular conectado).
+    subscribe(sessaoId, h, { answers = false, players = true } = {}) {
       let ch = sb.channel('sala-' + sessaoId + '-' + Math.random().toString(36).slice(2, 8))
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'sessoes', filter: `id=eq.${sessaoId}` }, p => h.onSession?.(p.new))
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'jogadores', filter: `sessao_id=eq.${sessaoId}` }, p => h.onPlayer?.(p.eventType, p.eventType === 'DELETE' ? p.old : p.new));
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'sessoes', filter: `id=eq.${sessaoId}` }, p => h.onSession?.(p.new));
+      if (players) ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: 'jogadores', filter: `sessao_id=eq.${sessaoId}` }, p => h.onPlayer?.(p.eventType, p.eventType === 'DELETE' ? p.old : p.new));
       if (answers) ch = ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'respostas', filter: `sessao_id=eq.${sessaoId}` }, p => h.onAnswer?.(p.new));
       ch.subscribe();
       return () => sb.removeChannel(ch);
@@ -1167,10 +1169,7 @@ async function pagePlayer(pinParam) {
   function begin() {
     prevPontos = me.pontos;
     if (s.estado === 'pergunta') qStart = Date.parse(s.pergunta_iniciada_em) || Date.now();
-    onLeave(api.subscribe(s.id, {
-      onSession: ns => applySession(ns),
-      onPlayer: (type, row) => { if (me && row?.id === me.id && type !== 'DELETE') me = row; },
-    }));
+    onLeave(api.subscribe(s.id, { onSession: ns => applySession(ns) }, { players: false }));
     // Rede de segurança: celular com tela bloqueada perde o realtime
     const poll = setInterval(() => { api.getSession(s.id).then(applySession).catch(() => {}); }, 4000);
     const vis = () => { if (!document.hidden) { api.getSession(s.id).then(applySession).catch(() => {}); keepAwake(); } };

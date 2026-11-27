@@ -63,7 +63,7 @@ Se a conta já existir no Supabase, o app só libera o acesso e define a senha i
 
 ## Limites e observações
 
-- **Tamanho de evento:** o plano gratuito do Supabase limita as conexões de tempo real simultâneas (confira os números atuais em supabase.com/pricing). Em eventos grandes, teste antes. Se o limite estourar, os celulares continuam funcionando pela checagem periódica, só com alguns segundos de atraso.
+- **Tamanho de evento:** no plano gratuito do Supabase o Realtime aceita até 200 conexões simultâneas e 100 mensagens por segundo. Na prática, o app funciona bem até cerca de 100 participantes por sala. Acima disso, alguns celulares podem atualizar com até 4 segundos de atraso, usando a checagem periódica. O teto absoluto é de cerca de 199 participantes, porque o telão também conta como conexão. O plano Pro sobe para 500 conexões.
 - **Pausa do projeto:** projetos gratuitos pausam após um período sem uso. Abra o painel do Supabase alguns dias antes do evento.
 - **Placar visível:** o placar (nomes e pontos) é público para quem está na sala, como no Kahoot.
 - **Editar durante o jogo:** se você editar um quiz no meio de uma sessão, comece uma sessão nova.
