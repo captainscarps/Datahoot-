@@ -542,8 +542,9 @@ async function route() {
   if (params.has('sala')) return pagePlayer(params.get('sala'));
   const user = await api.getUser();
   if (!user) return pageLogin();
-  try { perfil = await api.getProfile(); } catch (e) { perfil = null; }
-  if (!perfil) return pageNoAccess(user);
+  let perfilErro = null;
+  try { perfil = await api.getProfile(); } catch (e) { perfil = null; perfilErro = e; }
+  if (!perfil) return pageNoAccess(user, perfilErro);
   const [, r, id] = location.hash.split('/');
   if (r === 'usuarios') return perfil.papel === 'admin' ? pageUsers() : pageHome();
   if (r === 'editar') return pageEditor(id && id !== 'novo' ? id : null);
@@ -567,11 +568,14 @@ function shell(inner) {
 function bindShell() { const l = $('#logout'); if (l) l.onclick = async () => { await api.signOut(); location.hash = '#/'; route(); }; }
 
 /* ===== Conta sem acesso ===== */
-function pageNoAccess(user) {
+function pageNoAccess(user, erro) {
+  const semTabela = erro && /apresentadores|does not exist|schema cache|PGRST20/i.test((erro.message || '') + (erro.code || ''));
   app.innerHTML = `<div class="center-screen"><div class="card auth" style="text-align:center">
     <div class="logo big"><img src="logo.png" alt="Datahoot!"></div>
-    <h2>Sem acesso</h2>
-    <p class="muted">A conta <b>${esc(loginOf(user.email))}</b> não está liberada para usar o Datahoot!.<br>Peça a um administrador para adicionar você em <b>Usuários</b>.</p>
+    <h2>${semTabela ? 'Falta configurar o banco' : 'Sem acesso'}</h2>
+    ${semTabela
+      ? `<p class="muted">A lista de acesso ainda não existe no Supabase.<br>Rode o arquivo <b>supabase/migrations/20261127200000_usuarios_admin.sql</b> no SQL Editor e entre de novo.</p>`
+      : `<p class="muted">A conta <b>${esc(loginOf(user.email))}</b> não está liberada para usar o Datahoot!.<br>Peça a um administrador para adicionar você em <b>Usuários</b>.</p>`}
     <button class="btn block" id="sair">Sair</button>
   </div></div>`;
   $('#sair').onclick = async () => { await api.signOut(); location.hash = '#/'; route(); };
