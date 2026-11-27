@@ -1,4 +1,4 @@
-# Datahoot — Quiz ao Vivo
+# Datahoot!
 
 App web estilo Kahoot. O apresentador cadastra as perguntas antes, abre uma sala com QR code e PIN, e os participantes respondem pelo celular. O resultado de cada pergunta só aparece quando o apresentador manda mostrar.
 

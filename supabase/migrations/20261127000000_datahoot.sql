@@ -1,5 +1,5 @@
 -- =====================================================================
--- Datahoot (Quiz ao Vivo) — schema do Supabase
+-- Datahoot! — schema do Supabase
 -- Aplicado automaticamente pela integração GitHub do Supabase a cada push na main.
 -- Também pode ser colado no SQL Editor; é idempotente (pode rodar de novo).
 -- =====================================================================
