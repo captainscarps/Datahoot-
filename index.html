@@ -1,0 +1,1120 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1124">
+<title>Quiz ao Vivo</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<style>
+:root{
+  --bg:#0f1124;--bg2:#161936;--card:#1c2042;--line:#2c3163;--text:#f3f4ff;--muted:#a3a8cf;
+  --pri:#7c5cff;--pri2:#9580ff;--ok:#2fb36d;--bad:#e5484d;
+  --c0:#e5484d;--c1:#3a78f2;--c2:#e09a12;--c3:#2a9d5c;
+  --r:16px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,"Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100vh;min-height:100dvh}
+a{color:inherit}
+button{font:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+input,textarea,select{font:inherit;color:inherit}
+h1,h2{margin:0 0 .3em;letter-spacing:-.02em}
+h1{font-size:1.6rem}
+.muted{color:var(--muted)}
+.small{font-size:.85rem}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.row.end{justify-content:flex-end}
+.gap-s{gap:6px}
+.block{width:100%}
+
+/* Botões e campos */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5em;border-radius:12px;padding:.75em 1.15em;font-weight:700;background:var(--card);color:var(--text);border:1px solid var(--line);text-decoration:none;transition:transform .08s,background .15s,opacity .15s;white-space:nowrap}
+.btn:hover{background:#252a52}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn.pri:hover{background:var(--pri2)}
+.btn.ghost{background:transparent;border-color:transparent}
+.btn.danger{color:#ff8f92}
+.btn.lg{font-size:1.1rem;padding:.9em 1.5em}
+.btn.small{padding:.45em .8em;font-size:.85rem}
+.btn.dashed{border-style:dashed;background:transparent;color:var(--muted);padding:1em}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.btn.pulse{animation:pulse 1.2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(124,92,255,.7)}70%{box-shadow:0 0 0 16px rgba(124,92,255,0)}100%{box-shadow:0 0 0 0 rgba(124,92,255,0)}}
+.icon{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--text);display:inline-grid;place-items:center;font-size:1rem}
+.icon:hover{background:var(--card)}
+.icon:disabled{opacity:.35;cursor:not-allowed}
+.icon.danger{color:#ff8f92}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.field label{font-size:.82rem;color:var(--muted);font-weight:600}
+.input{width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:.8em 1em;outline:none;font-size:16px;transition:border-color .15s}
+.input:focus{border-color:var(--pri)}
+textarea.input{resize:vertical;min-height:64px}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.badge{font-size:.75rem;font-weight:700;padding:.35em .7em;border-radius:99px;background:#3a2f12;color:#ffcf5c;border:1px solid #6b5420}
+.err{color:#ff8f92;font-size:.9rem;margin:-4px 0 12px}
+.loading{color:var(--muted);padding:40px;text-align:center}
+.let{flex:none;width:1.9em;height:1.9em;border-radius:9px;background:rgba(0,0,0,.22);display:inline-grid;place-items:center;font-weight:900;color:#fff}
+.bg-c0{background:var(--c0)}.bg-c1{background:var(--c1)}.bg-c2{background:var(--c2)}.bg-c3{background:var(--c3)}
+
+/* Shell admin */
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(15,17,36,.92);backdrop-filter:blur(8px);z-index:5}
+.logo{font-weight:900;letter-spacing:-.03em;font-size:1.2rem;text-decoration:none}
+.logo b{color:var(--pri2)}
+.logo.big{font-size:2rem;text-align:center;margin-bottom:6px}
+.wrap{max-width:980px;margin:0 auto;padding:22px 18px 80px}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.back{text-decoration:none;display:inline-block;margin-bottom:6px}
+.center-screen{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:18px}
+.auth{width:100%;max-width:400px}
+.auth form{margin-top:18px}
+.sep{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:.8rem;margin:18px 0}
+.sep::before,.sep::after{content:"";flex:1;height:1px;background:var(--line)}
+.grid-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.quiz-card{display:flex;flex-direction:column;gap:6px}
+.qc-title{font-weight:800;font-size:1.1rem}
+.qc-actions{display:flex;gap:8px;margin-top:auto;padding-top:12px;flex-wrap:wrap}
+.empty{text-align:center;padding:40px}
+
+/* Editor */
+.qedit{margin-top:14px;transition:box-shadow .2s}
+.qedit.has-error{box-shadow:0 0 0 2px var(--bad)}
+.qedit-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.qnum{width:34px;height:34px;border-radius:10px;background:var(--pri);display:grid;place-items:center;font-weight:900;flex:none}
+.sel{width:auto;padding:.5em .7em;margin-right:auto}
+.opts-edit{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 6px}
+@media (max-width:640px){.opts-edit{grid-template-columns:1fr}}
+.opt-edit{display:flex;align-items:center;gap:8px;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:6px}
+.opt-edit .input{border:0;background:transparent;padding:.5em .4em}
+.opt-edit.is-correct{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+.radio{position:relative;flex:none}
+.radio input{position:absolute;opacity:0;inset:0;cursor:pointer;margin:0}
+.radio span{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;color:transparent;font-weight:900}
+.is-correct .radio span{background:var(--ok);border-color:var(--ok);color:#fff}
+.radio input:focus-visible+span{outline:2px solid var(--pri2)}
+.savebar{position:sticky;bottom:0;margin:18px -18px 0;padding:12px 18px;background:rgba(15,17,36,.95);border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+
+/* Modal / toast */
+.overlay{position:fixed;inset:0;background:rgba(5,6,18,.75);display:grid;place-items:center;padding:16px;z-index:50}
+.modal{width:100%;max-width:640px;max-height:90vh;overflow:auto}
+.modal.center{text-align:center;max-width:520px}
+.modal textarea{margin:10px 0 14px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;background:#262b55;border:1px solid var(--line);padding:.8em 1.2em;border-radius:12px;font-weight:600;z-index:100;transition:.25s;max-width:calc(100vw - 32px);text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.ok{background:#16452c;border-color:#23794b}
+.toast.bad{background:#521c22;border-color:#8a2b33}
+
+/* Apresentador */
+.host{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:radial-gradient(1200px 600px at 50% -10%,#272063 0%,var(--bg) 60%)}
+.hostbar{display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid rgba(255,255,255,.06)}
+.hb-mid{flex:1;text-align:center;font-weight:700;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pin-mini{font-size:.9rem;color:var(--muted);margin-right:4px}
+.pin-mini b{color:var(--text);font-size:1.05rem;letter-spacing:.05em}
+.lobby{flex:1;display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:22px;padding:22px;align-items:start}
+@media (max-width:820px){.lobby{grid-template-columns:1fr}}
+.join{text-align:center}
+.join-steps{font-size:1.05rem;line-height:1.5}
+.url{word-break:break-all;color:var(--pri2)}
+.qr{background:#fff;border-radius:14px;padding:12px;margin:14px auto;width:min(100%,300px);line-height:0}
+.qr svg,.qr img{width:100%;height:auto;display:block}
+.qr.big{width:min(100%,420px)}
+.pin-label{color:var(--muted);font-weight:700;text-transform:uppercase;font-size:.8rem;letter-spacing:.1em}
+.pin{font-size:clamp(2.6rem,6vw,4rem);font-weight:900;letter-spacing:.06em;line-height:1.1}
+.note{margin-top:12px;font-size:.85rem;color:#ffcf5c;background:#2e2610;border:1px solid #5a4818;border-radius:10px;padding:.7em}
+.players-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.count{font-size:2.6rem;font-weight:900}
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.chip{background:var(--card);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:.6em 1em;font-weight:800;font-size:1.1rem}
+.chip.new{animation:pop .35s ease-out}
+.chip:hover{border-color:var(--bad);text-decoration:line-through}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+.waiting{font-size:1.1rem;padding:20px 0}
+.hint{margin-top:14px}
+.stage{flex:1;display:flex;flex-direction:column;gap:clamp(12px,2.2vh,24px);padding:clamp(14px,2.5vw,32px);max-width:1400px;width:100%;margin:0 auto}
+.q-meta{display:flex;justify-content:center}
+.pill{background:rgba(255,255,255,.08);padding:.4em .9em;border-radius:99px;font-weight:700;font-size:.9rem}
+.host-q{font-size:clamp(1.4rem,3.4vw,3rem);font-weight:800;text-align:center;line-height:1.2;max-width:1100px;margin:0 auto}
+.host-q.sm{font-size:clamp(1.1rem,2.2vw,1.8rem)}
+.q-mid{display:flex;justify-content:center;align-items:center;gap:clamp(20px,6vw,80px);flex:1;min-height:90px}
+.timer{width:clamp(80px,10vw,130px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-size:clamp(2rem,3.4vw,3rem);font-weight:900;background:var(--pri);transition:background .3s}
+.timer.low{background:var(--c2)}
+.timer.done{background:var(--bad)}
+.ans-box{text-align:center}
+.ans-n{font-size:clamp(2.2rem,4vw,3.4rem);font-weight:900;line-height:1}
+.host-opts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:640px){.host-opts{grid-template-columns:1fr}}
+.hopt{display:flex;align-items:center;gap:14px;border-radius:14px;padding:clamp(12px,2vh,22px) 18px;font-size:clamp(1rem,1.9vw,1.6rem);font-weight:800;box-shadow:0 4px 0 rgba(0,0,0,.25)}
+.actions{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#qstatus{font-weight:700;font-size:1.1rem;color:#ffcf5c}
+.result-grid{flex:1;display:grid;grid-template-columns:1fr minmax(260px,360px);gap:22px;align-items:stretch}
+@media (max-width:820px){.result-grid{grid-template-columns:1fr}}
+.bars-wrap{display:flex;flex-direction:column;align-items:center;gap:14px}
+.bars{display:flex;align-items:stretch;justify-content:center;gap:clamp(10px,3vw,36px);height:clamp(180px,38vh,360px);width:100%}
+.bar{width:clamp(56px,11vw,130px);display:flex;flex-direction:column;align-items:center}
+.bar-n{margin-bottom:6px}
+.bar-n{font-weight:900;font-size:clamp(1.1rem,2vw,1.6rem)}
+.track{position:relative;flex:1;width:100%}
+.fill{position:absolute;left:0;right:0;bottom:0;border-radius:10px 10px 0 0;min-height:6px;transform-origin:bottom;animation:grow .7s cubic-bezier(.2,.8,.2,1)}
+@keyframes grow{from{transform:scaleY(0)}}
+.bar-lab{width:100%;text-align:center;border-radius:0 0 10px 10px;padding:.35em 0;font-weight:900}
+.bar.dim{opacity:.35}
+.correct-ans{display:flex;align-items:center;gap:10px;font-size:clamp(1.1rem,2vw,1.6rem);font-weight:800;text-align:center}
+.ok-t{color:#5ee39a}
+.rank-title{font-weight:900;font-size:1.2rem;margin-bottom:10px}
+.ranklist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow:auto}
+.ranklist li{display:flex;align-items:center;gap:10px;background:var(--bg2);border-radius:10px;padding:.6em .8em;font-weight:700}
+.ranklist .pos{width:1.8em;color:var(--muted);font-weight:900}
+.ranklist .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ranklist .pts{font-variant-numeric:tabular-nums}
+.rank.wide{max-width:640px;width:100%;margin:0 auto}
+.final-title{text-align:center;font-size:clamp(2rem,4vw,3rem)}
+.podium{display:flex;justify-content:center;align-items:flex-end;gap:clamp(8px,2vw,22px);min-height:260px}
+.pod{display:flex;flex-direction:column;align-items:center;width:clamp(96px,18vw,200px);text-align:center}
+.pod-name{font-weight:900;font-size:clamp(1rem,2vw,1.5rem);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.pod-pts{color:var(--muted);font-weight:700;margin-bottom:8px}
+.pod-block{width:100%;border-radius:12px 12px 0 0;display:grid;place-items:center;font-size:clamp(1.6rem,3vw,2.6rem);font-weight:900;animation:grow .8s cubic-bezier(.2,.8,.2,1)}
+.p1 .pod-block{height:180px;background:linear-gradient(#f5c542,#c98f10)}
+.p2 .pod-block{height:130px;background:linear-gradient(#c9d1e0,#8b95a8)}
+.p3 .pod-block{height:95px;background:linear-gradient(#e0995a,#a8602b)}
+
+/* Participante (celular) */
+.play{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));gap:12px;transition:background .3s}
+.play.st-ok{background:#16653b}
+.play.st-bad{background:#7d2028}
+.play.st-none{background:#2a2e4f}
+.p-top{display:flex;justify-content:space-between;align-items:center;font-weight:800;background:rgba(255,255,255,.07);border-radius:12px;padding:.65em .9em}
+.p-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+.p-pts{font-variant-numeric:tabular-nums}
+.center-fill{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:10px}
+.entry{width:100%;max-width:380px;text-align:center}
+.entry form{margin-top:18px;display:flex;flex-direction:column;gap:12px}
+.entry .input{text-align:center;font-size:1.25rem;font-weight:800;padding:.9em}
+.pin-in{letter-spacing:.2em}
+.big-emoji{font-size:4rem;line-height:1.1}
+.dots{display:flex;gap:8px;margin-top:10px}
+.dots i{width:10px;height:10px;border-radius:50%;background:var(--pri2);animation:blink 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+.p-q{background:var(--card);border-radius:14px;padding:12px 14px}
+.p-meta{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-weight:700;font-size:.9rem;margin-bottom:6px}
+.p-timer{min-width:2.4em;height:2.4em;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:900;font-size:1rem}
+.p-timer.low{background:var(--c2)}
+.p-text{font-weight:800;font-size:clamp(1.05rem,4.6vw,1.4rem);line-height:1.3;max-height:30vh;overflow:auto}
+.opts{flex:1;display:grid;grid-template-columns:1fr;grid-auto-rows:minmax(68px,1fr);gap:10px}
+@media (min-width:640px){.opts.n4{grid-template-columns:1fr 1fr}}
+.opt{border:0;border-radius:16px;color:#fff;font-weight:800;font-size:clamp(1.02rem,4.6vw,1.35rem);text-align:left;display:flex;align-items:center;gap:12px;padding:12px 16px;box-shadow:0 5px 0 rgba(0,0,0,.28);transition:transform .08s,filter .1s;line-height:1.25}
+.opt:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.28);filter:brightness(1.08)}
+.opt .let{width:2.1em;height:2.1em}
+.ot{overflow-wrap:anywhere}
+.sent{width:96px;height:96px;border-radius:24px;display:grid;place-items:center;font-size:3rem;font-weight:900;margin-bottom:10px;animation:pop .35s}
+.result h2{font-size:2rem}
+.delta{font-size:3rem;font-weight:900;background:rgba(0,0,0,.2);padding:.1em .6em;border-radius:16px}
+.correct-line{display:flex;align-items:center;gap:8px;justify-content:center;flex-wrap:wrap;font-weight:700;background:rgba(0,0,0,.2);padding:.6em .9em;border-radius:12px}
+.pos-txt{font-size:1.1rem}
+.final-pos{font-size:2.6rem;font-weight:900}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* ==========================================================================
+   CONFIGURAÇÃO — cole aqui os dados do seu projeto Supabase
+   (Project Settings → API). Deixe vazio para rodar em MODO DEMONSTRAÇÃO
+   (dados no navegador; participantes só em outras abas do mesmo navegador).
+   ========================================================================== */
+const CONFIG = {
+  SUPABASE_URL: '',       // ex.: 'https://abcdefgh.supabase.co'
+  SUPABASE_ANON_KEY: '',  // chave "anon" / "publishable"
+};
+const USE_SUPABASE = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY);
+
+/* ===== Utilidades ===== */
+const app = document.getElementById('app');
+const $ = (s, el = document) => el.querySelector(s);
+const LET = ['A', 'B', 'C', 'D'];
+const TEMPOS = [5, 10, 15, 20, 30, 45, 60, 90, 120];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nowIso = () => new Date().toISOString();
+const uuid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+  : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+const fmtPin = p => String(p).replace(/(\d{3})(\d{3})/, '$1 $2');
+const slug = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'quiz';
+const nearestTempo = t => TEMPOS.reduce((a, b) => Math.abs(b - t) < Math.abs(a - t) ? b : a);
+const calcPontos = (correta, decorridoS, tempo) => correta ? Math.round(1000 - 500 * Math.min(Math.max(decorridoS / tempo, 0), 1)) : 0;
+const isDup = e => e?.code === '23505' || /duplicate key|unique/i.test(e?.message || '');
+function errMsg(e) {
+  const m = (e && (e.message || e.error_description)) || String(e);
+  if (/Invalid login/i.test(m)) return 'E-mail ou senha inválidos.';
+  if (/row-level security/i.test(m)) return 'Ação não permitida (a sala pode ter sido encerrada).';
+  if (/Failed to fetch|NetworkError/i.test(m)) return 'Sem conexão com o servidor. Tente novamente.';
+  return m;
+}
+function toast(msg, kind = '') {
+  const t = document.createElement('div');
+  t.className = 'toast ' + kind; t.textContent = msg;
+  document.body.appendChild(t);
+  requestAnimationFrame(() => t.classList.add('show'));
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3400);
+}
+function qrSvg(text) {
+  if (!window.qrcode) return `<div style="line-height:1.4;color:#333;padding:20px">QR indisponível (sem conexão com a CDN). Use o PIN.</div>`;
+  const qr = qrcode(0, 'M'); qr.addData(text); qr.make();
+  return qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+}
+
+/* ==========================================================================
+   CAMADA DE DADOS — Supabase
+   ========================================================================== */
+function makeSupabaseApi() {
+  const sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { persistSession: true } });
+  const must = ({ data, error }) => { if (error) throw error; return data; };
+  return {
+    mode: 'supabase',
+    async getUser() { const { data } = await sb.auth.getSession(); return data.session?.user ?? null; },
+    async signIn(email, password) { must(await sb.auth.signInWithPassword({ email, password })); },
+    async signOut() { await sb.auth.signOut(); },
+    async listQuizzes() {
+      const rows = must(await sb.from('quizzes').select('id,titulo,descricao,updated_at,perguntas(count)').order('updated_at', { ascending: false }));
+      return rows.map(q => ({ ...q, total: q.perguntas?.[0]?.count ?? 0 }));
+    },
+    async getQuiz(id) {
+      const q = must(await sb.from('quizzes').select('*, perguntas(*)').eq('id', id).single());
+      q.perguntas.sort((a, b) => a.ordem - b.ordem); return q;
+    },
+    async saveQuiz(quiz) {
+      const base = { titulo: quiz.titulo, descricao: quiz.descricao, updated_at: nowIso() };
+      let id = quiz.id;
+      if (id) must(await sb.from('quizzes').update(base).eq('id', id));
+      else id = must(await sb.from('quizzes').insert(base).select('id').single()).id;
+      const keep = quiz.perguntas.filter(p => p.id).map(p => p.id);
+      let del = sb.from('perguntas').delete().eq('quiz_id', id);
+      if (keep.length) del = del.not('id', 'in', `(${keep.join(',')})`);
+      must(await del);
+      const rows = quiz.perguntas.map((p, i) => ({ id: p.id, quiz_id: id, ordem: i, texto: p.texto, opcoes: p.opcoes, correta: p.correta, tempo: p.tempo }));
+      const existentes = rows.filter(r => r.id);
+      const novas = rows.filter(r => !r.id).map(({ id: _, ...r }) => r);
+      if (existentes.length) must(await sb.from('perguntas').upsert(existentes));
+      if (novas.length) must(await sb.from('perguntas').insert(novas));
+      return id;
+    },
+    async deleteQuiz(id) { must(await sb.from('quizzes').delete().eq('id', id)); },
+    async createSession(quizId) {
+      for (let i = 0; i < 6; i++) {
+        const pin = String(Math.floor(100000 + Math.random() * 900000));
+        const { data, error } = await sb.from('sessoes').insert({ quiz_id: quizId, pin, estado: 'lobby' }).select().single();
+        if (!error) return data;
+        if (!isDup(error)) throw error;
+      }
+      throw new Error('Não foi possível gerar um PIN. Tente de novo.');
+    },
+    async getSession(id) { return must(await sb.from('sessoes').select('*').eq('id', id).single()); },
+    async getSessionByPin(pin) { return must(await sb.from('sessoes').select('*').eq('pin', pin).maybeSingle()); },
+    async updateSession(id, patch) { return must(await sb.from('sessoes').update(patch).eq('id', id).select().single()); },
+    async joinSession(sessao_id, nome) { return must(await sb.from('jogadores').insert({ sessao_id, nome }).select().single()); },
+    async listPlayers(sessao_id) { return must(await sb.from('jogadores').select('*').eq('sessao_id', sessao_id)); },
+    async getPlayer(id) { return must(await sb.from('jogadores').select('*').eq('id', id).maybeSingle()); },
+    async removePlayer(id) { must(await sb.from('jogadores').delete().eq('id', id)); },
+    async submitAnswer(r) { must(await sb.from('respostas').insert(r)); },
+    async listAnswers(sessao_id, pergunta_id) {
+      return must(await sb.from('respostas').select('jogador_id,opcao,correta,pontos,pergunta_id').eq('sessao_id', sessao_id).eq('pergunta_id', pergunta_id));
+    },
+    subscribe(sessaoId, h, { answers = false } = {}) {
+      let ch = sb.channel('sala-' + sessaoId + '-' + Math.random().toString(36).slice(2, 8))
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'sessoes', filter: `id=eq.${sessaoId}` }, p => h.onSession?.(p.new))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'jogadores', filter: `sessao_id=eq.${sessaoId}` }, p => h.onPlayer?.(p.eventType, p.eventType === 'DELETE' ? p.old : p.new));
+      if (answers) ch = ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'respostas', filter: `sessao_id=eq.${sessaoId}` }, p => h.onAnswer?.(p.new));
+      ch.subscribe();
+      return () => sb.removeChannel(ch);
+    },
+  };
+}
+
+/* ==========================================================================
+   CAMADA DE DADOS — Modo demonstração (localStorage + BroadcastChannel)
+   Imita as mesmas regras do banco (pontuação, prazo, nomes únicos).
+   ========================================================================== */
+function makeLocalApi() {
+  const KEY = 'quizaovivo_demo_v1';
+  const bc = ('BroadcastChannel' in window) ? new BroadcastChannel('quizaovivo_demo') : null;
+  const subs = new Set();
+  const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+  let db = read();
+  if (!db) { db = seed(); localStorage.setItem(KEY, JSON.stringify(db)); }
+  const sync = () => { db = read() || db; };
+  const commit = events => {
+    localStorage.setItem(KEY, JSON.stringify(db));
+    events.forEach(ev => { bc?.postMessage(ev); subs.forEach(f => f(ev)); });
+  };
+  if (bc) bc.onmessage = e => { sync(); subs.forEach(f => f(e.data)); };
+  const out = v => new Promise(r => setTimeout(() => r(v == null ? v : JSON.parse(JSON.stringify(v))), 15));
+  const fail = (message, code) => Promise.reject(Object.assign(new Error(message), { code }));
+
+  function seed() {
+    const t = nowIso(), qid = uuid();
+    const P = [
+      ['Qual é o maior planeta do Sistema Solar?', ['Terra', 'Júpiter', 'Saturno', 'Netuno'], 1, 20],
+      ['Quantos estados tem o Brasil (sem contar o DF)?', ['24', '25', '26', '27'], 2, 20],
+      ['Qual destes formatos é usado para dados em tabela?', ['CSV', 'MP3', 'PNG', 'EXE'], 0, 15],
+      ['O QR code foi inventado no Japão.', ['Verdadeiro', 'Falso'], 0, 10],
+    ];
+    return {
+      quizzes: [{ id: qid, titulo: 'Quiz de demonstração', descricao: 'Exemplo para testar o fluxo', created_at: t, updated_at: t }],
+      perguntas: P.map(([texto, opcoes, correta, tempo], i) => ({ id: uuid(), quiz_id: qid, ordem: i, texto, opcoes, correta, tempo })),
+      sessoes: [], jogadores: [], respostas: [],
+    };
+  }
+
+  return {
+    mode: 'demo',
+    async getUser() { return { id: 'demo', email: 'demo@local' }; },
+    async signIn() {}, async signOut() {},
+    async listQuizzes() {
+      sync();
+      return out(db.quizzes.map(q => ({ ...q, total: db.perguntas.filter(p => p.quiz_id === q.id).length }))
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at)));
+    },
+    async getQuiz(id) {
+      sync(); const q = db.quizzes.find(q => q.id === id);
+      if (!q) return fail('Quiz não encontrado');
+      return out({ ...q, perguntas: db.perguntas.filter(p => p.quiz_id === id).sort((a, b) => a.ordem - b.ordem) });
+    },
+    async saveQuiz(quiz) {
+      sync(); let id = quiz.id; const t = nowIso();
+      if (id) Object.assign(db.quizzes.find(q => q.id === id), { titulo: quiz.titulo, descricao: quiz.descricao, updated_at: t });
+      else { id = uuid(); db.quizzes.push({ id, titulo: quiz.titulo, descricao: quiz.descricao, created_at: t, updated_at: t }); }
+      const keep = new Set(quiz.perguntas.filter(p => p.id).map(p => p.id));
+      db.perguntas = db.perguntas.filter(p => p.quiz_id !== id || keep.has(p.id));
+      quiz.perguntas.forEach((p, i) => {
+        const row = { quiz_id: id, ordem: i, texto: p.texto, opcoes: p.opcoes, correta: p.correta, tempo: p.tempo };
+        const ex = p.id && db.perguntas.find(x => x.id === p.id);
+        if (ex) Object.assign(ex, row); else db.perguntas.push({ id: uuid(), ...row });
+      });
+      commit([]); return out(id);
+    },
+    async deleteQuiz(id) {
+      sync(); db.quizzes = db.quizzes.filter(q => q.id !== id); db.perguntas = db.perguntas.filter(p => p.quiz_id !== id);
+      commit([]); return out(null);
+    },
+    async createSession(quizId) {
+      sync(); let pin;
+      do { pin = String(Math.floor(100000 + Math.random() * 900000)); } while (db.sessoes.some(s => s.pin === pin));
+      const s = { id: uuid(), quiz_id: quizId, pin, estado: 'lobby', pergunta_indice: -1, pergunta_id: null, pergunta_atual: null, pergunta_iniciada_em: null, created_at: nowIso() };
+      db.sessoes.push(s); commit([]); return out(s);
+    },
+    async getSession(id) { sync(); const s = db.sessoes.find(s => s.id === id); return s ? out(s) : fail('Sessão não encontrada'); },
+    async getSessionByPin(pin) { sync(); return out(db.sessoes.filter(s => s.pin === pin).pop() || null); },
+    async updateSession(id, patch) {
+      sync(); const s = db.sessoes.find(s => s.id === id);
+      if (!s) return fail('Sessão não encontrada');
+      if ('pergunta_id' in patch && patch.pergunta_id !== s.pergunta_id) patch = { ...patch, pergunta_iniciada_em: nowIso() };
+      Object.assign(s, patch); commit([{ table: 'sessoes', type: 'UPDATE', row: s }]); return out(s);
+    },
+    async joinSession(sessao_id, nome) {
+      sync(); nome = String(nome).trim().replace(/\s+/g, ' ');
+      const s = db.sessoes.find(s => s.id === sessao_id);
+      if (!s || s.estado === 'final') return fail('new row violates row-level security policy');
+      if (!nome || nome.length > 20) return fail('Apelido inválido');
+      if (db.jogadores.some(j => j.sessao_id === sessao_id && j.nome.toLowerCase() === nome.toLowerCase())) return fail('duplicate key', '23505');
+      const j = { id: uuid(), sessao_id, nome, pontos: 0, acertos: 0, created_at: nowIso() };
+      db.jogadores.push(j); commit([{ table: 'jogadores', type: 'INSERT', row: j }]); return out(j);
+    },
+    async listPlayers(sessao_id) { sync(); return out(db.jogadores.filter(j => j.sessao_id === sessao_id)); },
+    async getPlayer(id) { sync(); return out(db.jogadores.find(j => j.id === id) || null); },
+    async removePlayer(id) {
+      sync(); const j = db.jogadores.find(j => j.id === id);
+      db.jogadores = db.jogadores.filter(x => x.id !== id); db.respostas = db.respostas.filter(r => r.jogador_id !== id);
+      commit(j ? [{ table: 'jogadores', type: 'DELETE', row: j }] : []); return out(null);
+    },
+    async submitAnswer(r) {
+      sync(); const s = db.sessoes.find(x => x.id === r.sessao_id);
+      if (!s || s.estado !== 'pergunta' || s.pergunta_id !== r.pergunta_id) return fail('Pergunta encerrada');
+      const j = db.jogadores.find(x => x.id === r.jogador_id && x.sessao_id === r.sessao_id);
+      if (!j) return fail('Jogador inválido');
+      if (db.respostas.some(x => x.jogador_id === r.jogador_id && x.pergunta_id === r.pergunta_id)) return fail('duplicate key', '23505');
+      const p = db.perguntas.find(x => x.id === r.pergunta_id);
+      if (!p) return fail('Pergunta encerrada');
+      const dec = (Date.now() - Date.parse(s.pergunta_iniciada_em)) / 1000;
+      if (dec > p.tempo + 2) return fail('Tempo esgotado');
+      const correta = r.opcao === p.correta, pontos = calcPontos(correta, dec, p.tempo);
+      const row = { id: uuid(), ...r, correta, pontos, tempo_ms: Math.round(dec * 1000), created_at: nowIso() };
+      db.respostas.push(row); j.pontos += pontos; j.acertos += correta ? 1 : 0;
+      commit([{ table: 'respostas', type: 'INSERT', row }, { table: 'jogadores', type: 'UPDATE', row: j }]);
+      return out(null);
+    },
+    async listAnswers(sessao_id, pergunta_id) { sync(); return out(db.respostas.filter(r => r.sessao_id === sessao_id && r.pergunta_id === pergunta_id)); },
+    subscribe(sessaoId, h, { answers = false } = {}) {
+      const fn = ev => {
+        const row = JSON.parse(JSON.stringify(ev.row));
+        if (ev.table === 'sessoes' && row.id === sessaoId) h.onSession?.(row);
+        else if (ev.table === 'jogadores' && row.sessao_id === sessaoId) h.onPlayer?.(ev.type, row);
+        else if (answers && ev.table === 'respostas' && row.sessao_id === sessaoId) h.onAnswer?.(row);
+      };
+      subs.add(fn); return () => subs.delete(fn);
+    },
+  };
+}
+
+/* ==========================================================================
+   ROTEAMENTO
+   ========================================================================== */
+let api;
+let cleanups = [];
+const onLeave = fn => cleanups.push(fn);
+function clearPage() { cleanups.forEach(f => { try { f(); } catch {} }); cleanups = []; }
+
+async function route() {
+  clearPage();
+  const params = new URLSearchParams(location.search);
+  if (params.has('sala')) return pagePlayer(params.get('sala'));
+  const user = await api.getUser();
+  if (!user) return pageLogin();
+  const [, r, id] = location.hash.split('/');
+  if (r === 'editar') return pageEditor(id && id !== 'novo' ? id : null);
+  if (r === 'apresentar' && id) return pageHost(id);
+  return pageHome();
+}
+window.addEventListener('hashchange', route);
+
+function shell(inner) {
+  return `<header class="topbar"><a class="logo" href="#/">Quiz<b>aoVivo</b></a>
+    <div class="row">${api.mode === 'demo' ? '<span class="badge">Modo demonstração</span>' : '<button class="btn ghost small" id="logout">Sair</button>'}</div>
+  </header><main class="wrap" id="main">${inner}</main>`;
+}
+function bindShell() { const l = $('#logout'); if (l) l.onclick = async () => { await api.signOut(); location.hash = '#/'; route(); }; }
+
+/* ===== Login do apresentador ===== */
+function pageLogin() {
+  app.innerHTML = `
+  <div class="center-screen"><div class="card auth">
+    <div class="logo big">Quiz<b>aoVivo</b></div>
+    <p class="muted" style="text-align:center;margin:0">Área do apresentador</p>
+    <form id="f">
+      <div class="field"><label>E-mail</label><input class="input" name="email" type="email" autocomplete="username" required></div>
+      <div class="field"><label>Senha</label><input class="input" name="pw" type="password" autocomplete="current-password" required></div>
+      <button class="btn pri lg block">Entrar</button>
+    </form>
+    <div class="sep">vai responder?</div>
+    <form id="fp" class="row" style="flex-wrap:nowrap">
+      <input class="input" name="pin" inputmode="numeric" maxlength="7" placeholder="PIN da sala" autocomplete="off">
+      <button class="btn">Participar</button>
+    </form>
+  </div></div>`;
+  $('#f').onsubmit = async e => {
+    e.preventDefault(); const f = e.target, b = f.querySelector('button'); b.disabled = true;
+    try { await api.signIn(f.email.value.trim(), f.pw.value); route(); }
+    catch (err) { toast(errMsg(err), 'bad'); b.disabled = false; }
+  };
+  $('#fp').onsubmit = e => { e.preventDefault(); const v = e.target.pin.value.replace(/\D/g, ''); if (v.length === 6) location.search = '?sala=' + v; };
+}
+
+/* ===== Lista de quizzes ===== */
+async function pageHome() {
+  app.innerHTML = shell('<div class="loading">Carregando…</div>'); bindShell();
+  let quizzes = [];
+  try { quizzes = await api.listQuizzes(); } catch (e) { toast(errMsg(e), 'bad'); }
+  $('#main').innerHTML = `
+    <div class="page-head">
+      <div><h1>Seus quizzes</h1><p class="muted" style="margin:0">Cadastre as perguntas antes e apresente quando quiser.</p></div>
+      <a class="btn pri" href="#/editar/novo">+ Novo quiz</a>
+    </div>
+    ${quizzes.length ? `<div class="grid-cards">${quizzes.map(q => `
+      <div class="card quiz-card">
+        <div class="qc-title">${esc(q.titulo)}</div>
+        ${q.descricao ? `<div class="muted small">${esc(q.descricao)}</div>` : ''}
+        <div class="muted small">${q.total} pergunta${q.total === 1 ? '' : 's'}</div>
+        <div class="qc-actions">
+          <button class="btn pri" data-play="${q.id}" ${q.total ? '' : 'disabled'}>▶ Apresentar</button>
+          <a class="btn" href="#/editar/${q.id}">Editar</a>
+          <button class="btn ghost danger" data-del="${q.id}">Excluir</button>
+        </div>
+      </div>`).join('')}</div>`
+    : `<div class="card empty"><p>Nenhum quiz ainda.</p><a class="btn pri" href="#/editar/novo">Criar o primeiro</a></div>`}`;
+  app.querySelectorAll('[data-play]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { const s = await api.createSession(b.dataset.play); location.hash = '#/apresentar/' + s.id; }
+    catch (e) { toast(errMsg(e), 'bad'); b.disabled = false; }
+  });
+  app.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (!confirm('Excluir este quiz, suas perguntas e o histórico de sessões?')) return;
+    try { await api.deleteQuiz(b.dataset.del); pageHome(); } catch (e) { toast(errMsg(e), 'bad'); }
+  });
+}
+
+/* ===== Editor de quiz ===== */
+async function pageEditor(id) {
+  app.innerHTML = shell('<div class="loading">Carregando…</div>'); bindShell();
+  const blank = () => ({ texto: '', opcoes: ['', '', '', ''], correta: 0, tempo: 20 });
+  let quiz;
+  try { quiz = id ? await api.getQuiz(id) : { titulo: '', descricao: '', perguntas: [blank()] }; }
+  catch (e) { $('#main').innerHTML = `<p>${esc(errMsg(e))}</p><a class="btn" href="#/">Voltar</a>`; return; }
+  quiz.perguntas = quiz.perguntas.map(p => ({ id: p.id, texto: p.texto, tempo: nearestTempo(p.tempo), correta: p.correta, opcoes: [...p.opcoes, '', '', '', ''].slice(0, 4) }));
+  let dirty = false;
+  const m = $('#main');
+
+  function render() {
+    m.innerHTML = `
+      <div class="page-head">
+        <div><a href="#/" class="muted small back" data-act="back">← Voltar</a><h1>${id ? 'Editar quiz' : 'Novo quiz'}</h1></div>
+        <div class="row"><button class="btn" data-act="paste">📋 Colar do Excel</button><button class="btn pri" data-act="save">Salvar</button></div>
+      </div>
+      <div class="card">
+        <div class="field"><label>Título</label><input class="input" data-k="titulo" value="${esc(quiz.titulo)}" placeholder="Ex.: Integração de novos colaboradores" maxlength="120"></div>
+        <div class="field" style="margin:0"><label>Descrição (opcional)</label><input class="input" data-k="descricao" value="${esc(quiz.descricao || '')}" maxlength="200"></div>
+      </div>
+      ${quiz.perguntas.map((p, i) => `
+        <div class="card qedit" data-q="${i}">
+          <div class="qedit-head">
+            <span class="qnum">${i + 1}</span>
+            <select class="input sel" data-f="tempo" title="Tempo para responder">${TEMPOS.map(t => `<option value="${t}" ${t === p.tempo ? 'selected' : ''}>⏱ ${t}s</option>`).join('')}</select>
+            <div class="row gap-s">
+              <button class="icon" data-act="up" ${i === 0 ? 'disabled' : ''} title="Subir">↑</button>
+              <button class="icon" data-act="down" ${i === quiz.perguntas.length - 1 ? 'disabled' : ''} title="Descer">↓</button>
+              <button class="icon" data-act="dup" title="Duplicar">⧉</button>
+              <button class="icon danger" data-act="del" title="Excluir">✕</button>
+            </div>
+          </div>
+          <textarea class="input" data-f="texto" rows="2" placeholder="Digite a pergunta" maxlength="300">${esc(p.texto)}</textarea>
+          <div class="opts-edit">
+            ${p.opcoes.map((o, j) => `
+              <div class="opt-edit ${p.correta === j ? 'is-correct' : ''}">
+                <span class="let bg-c${j}">${LET[j]}</span>
+                <input class="input" data-o="${j}" value="${esc(o)}" placeholder="Alternativa ${LET[j]}${j > 1 ? ' (opcional)' : ''}" maxlength="120">
+                <label class="radio" title="Marcar como correta"><input type="radio" name="c${i}" value="${j}" ${p.correta === j ? 'checked' : ''}><span>✓</span></label>
+              </div>`).join('')}
+          </div>
+          <div class="muted small">Toque no círculo para marcar a alternativa correta. C e D são opcionais.</div>
+        </div>`).join('')}
+      <button class="btn block dashed" style="margin-top:14px" data-act="add">+ Adicionar pergunta</button>
+      <div class="savebar"><span class="muted small">${quiz.perguntas.length} pergunta(s)</span><button class="btn pri" data-act="save">Salvar quiz</button></div>`;
+  }
+
+  m.oninput = e => {
+    const t = e.target; dirty = true;
+    if (t.dataset.k) { quiz[t.dataset.k] = t.value; return; }
+    const card = t.closest('[data-q]'); if (!card) return;
+    const p = quiz.perguntas[+card.dataset.q];
+    if (t.dataset.f === 'texto') p.texto = t.value;
+    if (t.dataset.o != null) p.opcoes[+t.dataset.o] = t.value;
+  };
+  m.onchange = e => {
+    const t = e.target, card = t.closest('[data-q]'); if (!card) return;
+    const p = quiz.perguntas[+card.dataset.q]; dirty = true;
+    if (t.type === 'radio') { p.correta = +t.value; card.querySelectorAll('.opt-edit').forEach((el, j) => el.classList.toggle('is-correct', j === p.correta)); }
+    if (t.dataset.f === 'tempo') p.tempo = +t.value;
+  };
+  m.onclick = e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const act = b.dataset.act, card = b.closest('[data-q]'), i = card ? +card.dataset.q : -1, P = quiz.perguntas;
+    if (act === 'back') { if (dirty && !confirm('Sair sem salvar as alterações?')) e.preventDefault(); return; }
+    switch (act) {
+      case 'up': [P[i - 1], P[i]] = [P[i], P[i - 1]]; break;
+      case 'down': [P[i + 1], P[i]] = [P[i], P[i + 1]]; break;
+      case 'dup': P.splice(i + 1, 0, { ...P[i], id: undefined, opcoes: [...P[i].opcoes] }); break;
+      case 'del':
+        if ((P[i].texto.trim() || P[i].opcoes.some(o => o.trim())) && !confirm(`Excluir a pergunta ${i + 1}?`)) return;
+        P.splice(i, 1); if (!P.length) P.push(blank()); break;
+      case 'add': P.push(blank()); dirty = true; render(); m.querySelector(`[data-q="${P.length - 1}"] textarea`)?.focus(); return;
+      case 'paste': openPaste(); return;
+      case 'save': save(); return;
+      default: return;
+    }
+    dirty = true; render();
+  };
+
+  async function save() {
+    if (!quiz.titulo.trim()) { toast('Dê um título ao quiz.', 'bad'); m.querySelector('[data-k=titulo]').focus(); return; }
+    const perguntas = [];
+    for (const [i, p] of quiz.perguntas.entries()) {
+      const err = msg => {
+        toast(`Pergunta ${i + 1}: ${msg}`, 'bad');
+        const c = m.querySelector(`[data-q="${i}"]`); c.classList.add('has-error');
+        c.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => c.classList.remove('has-error'), 2500);
+      };
+      if (!p.texto.trim()) return err('escreva o enunciado.');
+      const filled = p.opcoes.map((t, j) => ({ t: t.trim(), j })).filter(o => o.t);
+      if (filled.length < 2) return err('preencha pelo menos 2 alternativas.');
+      const ci = filled.findIndex(o => o.j === p.correta);
+      if (ci < 0) return err('a alternativa marcada como correta está vazia.');
+      perguntas.push({ id: p.id, texto: p.texto.trim(), opcoes: filled.map(o => o.t), correta: ci, tempo: p.tempo });
+    }
+    m.querySelectorAll('[data-act=save]').forEach(b => b.disabled = true);
+    try {
+      await api.saveQuiz({ id: quiz.id, titulo: quiz.titulo.trim(), descricao: (quiz.descricao || '').trim(), perguntas });
+      dirty = false; toast('Quiz salvo!', 'ok'); location.hash = '#/';
+    } catch (e) { toast(errMsg(e), 'bad'); m.querySelectorAll('[data-act=save]').forEach(b => b.disabled = false); }
+  }
+
+  function openPaste() {
+    const ov = document.createElement('div'); ov.className = 'overlay';
+    ov.innerHTML = `<div class="card modal">
+      <h2>Colar perguntas do Excel</h2>
+      <p class="muted small" style="line-height:1.5">Selecione as linhas na planilha (sem o cabeçalho), copie e cole abaixo. Colunas, nesta ordem:<br>
+      <b>Pergunta | Alternativa A | Alternativa B | Alternativa C | Alternativa D | Correta (A–D) | Tempo (s)</b><br>
+      C, D e Tempo são opcionais. Também aceita texto separado por ponto e vírgula.</p>
+      <textarea class="input mono" rows="8" placeholder="Qual a capital do Brasil?&#9;Rio de Janeiro&#9;Brasília&#9;São Paulo&#9;Salvador&#9;B&#9;20"></textarea>
+      <div class="row end"><button class="btn ghost" data-x>Cancelar</button><button class="btn pri" data-ok>Adicionar perguntas</button></div>
+    </div>`;
+    document.body.appendChild(ov);
+    const ta = ov.querySelector('textarea'); ta.focus();
+    ov.querySelector('[data-x]').onclick = () => ov.remove();
+    ov.onclick = e => { if (e.target === ov) ov.remove(); };
+    ov.querySelector('[data-ok]').onclick = () => {
+      const lines = ta.value.split(/\r?\n/).filter(l => l.trim());
+      const novas = [], erros = [];
+      lines.forEach((l, n) => {
+        const c = (l.includes('\t') ? l.split('\t') : l.split(';')).map(x => x.trim());
+        const [texto, a, b, cc, d, corr = '', tempo] = c;
+        const opcoes = [a || '', b || '', cc || '', d || ''];
+        const ci = /^[a-d]$/i.test(corr) ? 'abcd'.indexOf(corr.toLowerCase()) : /^[1-4]$/.test(corr) ? +corr - 1 : -1;
+        if (!texto || !a || !b || ci < 0 || !opcoes[ci]) { erros.push(n + 1); return; }
+        novas.push({ texto, opcoes, correta: ci, tempo: nearestTempo(parseInt(tempo) || 20) });
+      });
+      if (!novas.length) { toast('Nenhuma linha válida. Confira a ordem das colunas.', 'bad'); return; }
+      const P = quiz.perguntas;
+      if (P.length === 1 && !P[0].texto.trim() && !P[0].opcoes.some(o => o.trim())) P.length = 0;
+      P.push(...novas); dirty = true; ov.remove(); render();
+      toast(`${novas.length} pergunta(s) adicionada(s)` + (erros.length ? ` · linhas ignoradas: ${erros.join(', ')}` : ''), erros.length ? '' : 'ok');
+    };
+  }
+
+  render();
+}
+
+/* ==========================================================================
+   APRESENTADOR (telão)
+   ========================================================================== */
+async function pageHost(sessaoId) {
+  app.innerHTML = '<div class="center-screen"><div class="loading">Preparando a sala…</div></div>';
+  let s, quiz, players = [], answers = new Map(), tick = null, qStart = null, renderedKey = '', busy = false;
+  const seen = new Set();
+  const mapAnswers = list => new Map(list.map(a => [a.jogador_id, a]));
+  const sortPlayers = () => players.sort((a, b) => b.pontos - a.pontos || a.created_at.localeCompare(b.created_at));
+  try {
+    s = await api.getSession(sessaoId);
+    quiz = await api.getQuiz(s.quiz_id);
+    players = await api.listPlayers(s.id); sortPlayers();
+    players.forEach(p => seen.add(p.id));
+    if (s.pergunta_id) answers = mapAnswers(await api.listAnswers(s.id, s.pergunta_id));
+  } catch (e) {
+    app.innerHTML = `<div class="center-screen"><div class="card"><p>${esc(errMsg(e))}</p><a class="btn" href="#/">Voltar</a></div></div>`; return;
+  }
+  const joinUrl = location.origin + location.pathname + '?sala=' + s.pin;
+  const total = quiz.perguntas.length;
+  const curQ = () => quiz.perguntas.find(p => p.id === s.pergunta_id);
+
+  onLeave(api.subscribe(s.id, {
+    onSession: async ns => {
+      s = { ...s, ...ns };
+      if (s.estado + '|' + s.pergunta_id === renderedKey) return;
+      if (s.pergunta_id) answers = mapAnswers(await api.listAnswers(s.id, s.pergunta_id).catch(() => []));
+      if (s.estado === 'resultado' || s.estado === 'final') { players = await api.listPlayers(s.id).catch(() => players); sortPlayers(); }
+      qStart = null; render();
+    },
+    onPlayer: (type, row) => {
+      if (type === 'DELETE') players = players.filter(p => p.id !== row?.id);
+      else { const i = players.findIndex(p => p.id === row.id); if (i >= 0) players[i] = row; else players.push(row); }
+      sortPlayers(); live();
+    },
+    onAnswer: row => { if (row.pergunta_id === s.pergunta_id) { answers.set(row.jogador_id, row); live(); } },
+  }, { answers: true }));
+
+  // Rede de segurança: se o realtime cair, atualiza a cada 5s
+  const poll = setInterval(async () => {
+    if (document.hidden) return;
+    try {
+      if (s.estado === 'lobby' || s.estado === 'pergunta') { players = await api.listPlayers(s.id); sortPlayers(); }
+      if (s.estado === 'pergunta') answers = mapAnswers(await api.listAnswers(s.id, s.pergunta_id));
+      live();
+    } catch {}
+  }, 5000);
+  onLeave(() => clearInterval(poll));
+  onLeave(() => clearInterval(tick));
+
+  // Atalhos: → / PageDown / Espaço / Enter = ação principal (funciona com passador de slides); F = tela cheia
+  const onKey = e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || $('.overlay')) return;
+    if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { const p = $('#primary'); if (p) { e.preventDefault(); p.click(); } }
+    if (e.key === 'f' || e.key === 'F') toggleFs();
+  };
+  document.addEventListener('keydown', onKey);
+  onLeave(() => document.removeEventListener('keydown', onKey));
+
+  function render() {
+    clearInterval(tick);
+    renderedKey = s.estado + '|' + s.pergunta_id;
+    const view = { lobby: vLobby, pergunta: vPergunta, resultado: vResultado, final: vFinal }[s.estado] || vLobby;
+    app.innerHTML = `<div class="host">${hostBar()}${view()}</div>`;
+    app.querySelectorAll('[data-act]').forEach(b => b.onclick = () => act(b.dataset.act, b));
+    if (s.estado === 'pergunta') startTimer();
+    live();
+  }
+
+  function hostBar() {
+    const playing = s.estado !== 'lobby' && s.estado !== 'final';
+    return `<div class="hostbar">
+      <a class="logo" href="#/" title="Sair da apresentação">Quiz<b>aoVivo</b></a>
+      <div class="hb-mid">${esc(quiz.titulo)}</div>
+      <div class="row gap-s">
+        ${playing ? `<span class="pin-mini">PIN <b>${fmtPin(s.pin)}</b></span><button class="icon" data-act="qr" title="Mostrar QR code">▦</button>` : ''}
+        <button class="icon" data-act="fs" title="Tela cheia (F)">⛶</button>
+        ${s.estado !== 'final' && s.estado !== 'lobby' ? '<button class="icon danger" data-act="end" title="Encerrar e ir ao pódio">■</button>' : ''}
+      </div></div>`;
+  }
+
+  function vLobby() {
+    return `<div class="lobby">
+      <div class="card join">
+        <div class="join-steps">Aponte a câmera do celular para o QR code<br><span class="muted">ou acesse</span> <b class="url">${esc(joinUrl.replace(/^https?:\/\//, ''))}</b></div>
+        <div class="qr">${qrSvg(joinUrl)}</div>
+        <div class="pin-label">PIN da sala</div>
+        <div class="pin">${fmtPin(s.pin)}</div>
+        <div class="row" style="justify-content:center;margin-top:10px">
+          <button class="btn small" data-act="copy">Copiar link</button>
+          <a class="btn small" href="${esc(joinUrl)}" target="_blank" rel="noopener">Abrir como participante ↗</a>
+        </div>
+        ${api.mode === 'demo' ? '<div class="note">Modo demonstração: os participantes precisam estar em outras abas <b>deste mesmo navegador</b>. Configure o Supabase para usar com celulares.</div>' : ''}
+      </div>
+      <div>
+        <div class="players-head">
+          <div><span class="count" id="pcount">0</span> <span class="muted">participante(s)</span></div>
+          <button class="btn pri lg" id="primary" data-act="start">Começar ▶</button>
+        </div>
+        <div class="chips" id="chips"></div>
+        <div class="muted small hint">Toque em um nome para remover.</div>
+      </div>
+    </div>`;
+  }
+
+  function vPergunta() {
+    const q = s.pergunta_atual;
+    return `<div class="stage">
+      <div class="q-meta"><span class="pill">Pergunta ${q.indice + 1} de ${q.total}</span></div>
+      <div class="host-q">${esc(q.texto)}</div>
+      <div class="q-mid">
+        <div class="timer" id="timer">${q.tempo}</div>
+        <div class="ans-box"><div class="ans-n" id="acount">0</div><div class="muted">respostas</div></div>
+      </div>
+      <div class="host-opts">${q.opcoes.map((o, j) => `<div class="hopt bg-c${j}"><span class="let">${LET[j]}</span><span>${esc(o)}</span></div>`).join('')}</div>
+      <div class="actions"><span id="qstatus"></span><button class="btn pri lg" id="primary" data-act="reveal">Mostrar resultado</button></div>
+    </div>`;
+  }
+
+  function vResultado() {
+    const q = s.pergunta_atual;
+    const counts = q.opcoes.map(() => 0);
+    answers.forEach(a => { if (counts[a.opcao] != null) counts[a.opcao]++; });
+    const max = Math.max(1, ...counts), n = answers.size, ok = counts[q.correta] || 0;
+    const pct = n ? Math.round(ok / n * 100) : 0;
+    const last = q.indice + 1 >= q.total;
+    return `<div class="stage">
+      <div class="q-meta"><span class="pill">Pergunta ${q.indice + 1} de ${q.total}</span></div>
+      <div class="host-q sm">${esc(q.texto)}</div>
+      <div class="result-grid">
+        <div class="bars-wrap">
+          <div class="bars">${q.opcoes.map((o, j) => `
+            <div class="bar ${j === q.correta ? 'win' : 'dim'}">
+              <div class="bar-n">${counts[j]}</div>
+              <div class="track"><div class="fill bg-c${j}" style="height:${counts[j] / max * 100}%"></div></div>
+              <div class="bar-lab bg-c${j}">${LET[j]}${j === q.correta ? ' ✓' : ''}</div>
+            </div>`).join('')}</div>
+          <div class="correct-ans"><span class="let bg-c${q.correta}">${LET[q.correta]}</span>${esc(q.opcoes[q.correta])}</div>
+          <div class="muted">${n} resposta(s) · <b class="ok-t">${pct}% acertaram</b></div>
+        </div>
+        <div class="card"><div class="rank-title">Ranking</div>${rankList(players.slice(0, 5))}</div>
+      </div>
+      <div class="actions"><span></span><button class="btn pri lg" id="primary" data-act="next">${last ? 'Ver pódio 🏆' : 'Próxima pergunta ▶'}</button></div>
+    </div>`;
+  }
+
+  function vFinal() {
+    const pod = (p, n) => `<div class="pod p${n}"><div class="pod-name">${p ? esc(p.nome) : '—'}</div><div class="pod-pts">${p ? p.pontos + ' pts' : ''}</div><div class="pod-block">${n}º</div></div>`;
+    return `<div class="stage">
+      <h1 class="final-title">Pódio 🏆</h1>
+      <div class="podium">${pod(players[1], 2)}${pod(players[0], 1)}${pod(players[2], 3)}</div>
+      <div class="card rank wide">${rankList(players, true)}</div>
+      <div class="actions">
+        <a class="btn" href="#/">← Início</a>
+        <div class="row gap-s"><button class="btn" data-act="csv">Exportar ranking (CSV)</button><button class="btn pri" data-act="again">Jogar de novo</button></div>
+      </div>
+    </div>`;
+  }
+
+  function rankList(list, acertos = false) {
+    if (!list.length) return '<p class="muted">Sem participantes.</p>';
+    return `<ol class="ranklist">${list.map((p, i) => `<li><span class="pos">${i + 1}º</span><span class="nm">${esc(p.nome)}</span>${acertos ? `<span class="muted small">${p.acertos}✓</span>` : ''}<span class="pts">${p.pontos}</span></li>`).join('')}</ol>`;
+  }
+
+  function startTimer() {
+    if (!qStart) qStart = Date.parse(s.pergunta_iniciada_em) || Date.now();
+    const t = s.pergunta_atual.tempo, el = $('#timer');
+    const step = () => {
+      const left = Math.max(0, Math.ceil(t - (Date.now() - qStart) / 1000));
+      if (el) { el.textContent = left; el.classList.toggle('low', left <= 5 && left > 0); }
+      if (left <= 0) {
+        clearInterval(tick); el?.classList.add('done');
+        const st = $('#qstatus'); if (st) st.textContent = 'Tempo esgotado!';
+        $('#primary')?.classList.add('pulse');
+      }
+    };
+    step(); tick = setInterval(step, 250);
+  }
+
+  function live() {
+    if (s.estado === 'lobby') {
+      const c = $('#pcount'); if (c) c.textContent = players.length;
+      const ch = $('#chips'); if (!ch) return;
+      const byJoin = players.slice().sort((a, b) => a.created_at.localeCompare(b.created_at));
+      ch.innerHTML = byJoin.map(p => { const isNew = !seen.has(p.id); seen.add(p.id); return `<button class="chip ${isNew ? 'new' : ''}" data-rm="${p.id}">${esc(p.nome)}</button>`; }).join('')
+        || '<div class="muted waiting">Aguardando participantes…</div>';
+      ch.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+        if (!confirm(`Remover "${b.textContent}" da sala?`)) return;
+        try { await api.removePlayer(b.dataset.rm); players = players.filter(p => p.id !== b.dataset.rm); live(); }
+        catch (e) { toast(errMsg(e), 'bad'); }
+      });
+    } else if (s.estado === 'pergunta') {
+      const c = $('#acount'); if (c) c.textContent = answers.size;
+      const st = $('#qstatus');
+      if (st && players.length && answers.size >= players.length) { st.textContent = 'Todos responderam!'; $('#primary')?.classList.add('pulse'); }
+    }
+  }
+
+  async function act(a, b) {
+    if (busy) return;
+    busy = true; if (b?.tagName === 'BUTTON') b.disabled = true;
+    try {
+      switch (a) {
+        case 'start':
+          if (!players.length && !confirm('Ninguém entrou ainda. Começar mesmo assim?')) break;
+          await goTo(0); break;
+        case 'reveal': await reveal(); break;
+        case 'next': { const i = s.pergunta_indice + 1; if (i < total) await goTo(i); else await finish(); break; }
+        case 'end': if (confirm('Encerrar a sessão agora e mostrar o pódio?')) await finish(); break;
+        case 'fs': toggleFs(); break;
+        case 'copy': await navigator.clipboard.writeText(joinUrl); toast('Link copiado!', 'ok'); break;
+        case 'qr': showQr(); break;
+        case 'csv': exportCsv(); break;
+        case 'again': { const ns = await api.createSession(quiz.id); location.hash = '#/apresentar/' + ns.id; break; }
+      }
+    } catch (e) { toast(errMsg(e), 'bad'); }
+    finally { busy = false; if (b && document.contains(b)) b.disabled = false; }
+  }
+
+  async function goTo(i) {
+    const p = quiz.perguntas[i];
+    answers = new Map();
+    s = await api.updateSession(s.id, {
+      estado: 'pergunta', pergunta_indice: i, pergunta_id: p.id,
+      pergunta_atual: { indice: i, total, texto: p.texto, opcoes: p.opcoes, tempo: p.tempo }, // sem o gabarito!
+    });
+    qStart = Date.now(); render();
+  }
+  async function reveal() {
+    const p = curQ();
+    // Fecha a pergunta primeiro (o banco recusa respostas atrasadas), depois busca os números
+    s = await api.updateSession(s.id, { estado: 'resultado', pergunta_atual: { ...s.pergunta_atual, correta: p ? p.correta : -1 } });
+    answers = mapAnswers(await api.listAnswers(s.id, s.pergunta_id));
+    players = await api.listPlayers(s.id); sortPlayers();
+    render();
+  }
+  async function finish() {
+    s = await api.updateSession(s.id, { estado: 'final' });
+    players = await api.listPlayers(s.id); sortPlayers();
+    render();
+  }
+  function toggleFs() {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else document.documentElement.requestFullscreen?.().catch(() => {});
+  }
+  function showQr() {
+    const ov = document.createElement('div'); ov.className = 'overlay';
+    ov.innerHTML = `<div class="card modal center"><div class="qr big">${qrSvg(joinUrl)}</div><div class="pin">${fmtPin(s.pin)}</div><div class="muted url">${esc(joinUrl)}</div><button class="btn" style="margin-top:14px">Fechar</button></div>`;
+    ov.onclick = e => { if (e.target === ov || e.target.tagName === 'BUTTON') ov.remove(); };
+    document.body.appendChild(ov);
+  }
+  function exportCsv() {
+    const rows = [['Posição', 'Nome', 'Pontos', 'Acertos'], ...players.map((p, i) => [i + 1, p.nome, p.pontos, p.acertos])];
+    const csv = '﻿' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `ranking-${slug(quiz.titulo)}-${s.pin}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  render();
+}
+
+/* ==========================================================================
+   PARTICIPANTE (celular)
+   ========================================================================== */
+async function pagePlayer(pinParam) {
+  const pin = String(pinParam || '').replace(/\D/g, '').slice(0, 6);
+  let s = null, me = null, players = [], qStart = null, prevPontos = 0, tick = null, wake = null, renderedKey = '';
+  let kJog = '', kResp = '', myAns = {};
+  const screen = (html, cls = '') => { app.innerHTML = `<div class="play ${cls}">${html}</div>`; };
+  // No modo demo cada aba é um participante diferente (sessionStorage); no celular, localStorage sobrevive a recargas
+  const store = api.mode === 'demo' ? sessionStorage : localStorage;
+
+  if (pin.length !== 6) return askPin();
+  screen('<div class="center-fill"><div class="loading">Entrando na sala…</div></div>');
+  try { s = await api.getSessionByPin(pin); } catch (e) { return askPin(errMsg(e)); }
+  if (!s) return askPin('Sala não encontrada. Confira o PIN.');
+  kJog = 'qav_jogador_' + s.id; kResp = 'qav_resp_' + s.id;
+  try { myAns = JSON.parse(store.getItem(kResp) || '{}'); } catch {}
+  const saved = store.getItem(kJog);
+  if (saved) me = await api.getPlayer(saved).catch(() => null);
+  if (!me) { store.removeItem(kJog); return askName(); }
+  begin();
+
+  function askPin(err) {
+    screen(`<div class="center-fill"><div class="card entry">
+      <div class="logo big">Quiz<b>aoVivo</b></div>
+      <form id="f">
+        <input class="input pin-in" name="pin" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="PIN da sala" value="${esc(pin)}" required>
+        ${err ? `<div class="err">${esc(err)}</div>` : ''}
+        <button class="btn pri lg block">Entrar</button>
+      </form></div></div>`);
+    $('#f').onsubmit = e => { e.preventDefault(); const v = e.target.pin.value.replace(/\D/g, ''); if (v.length === 6) location.search = '?sala=' + v; };
+  }
+
+  function askName(err) {
+    if (s.estado === 'final') return screen(`<div class="center-fill"><div class="big-emoji">🏁</div><h2>Esta sessão já terminou</h2><p class="muted">Peça o novo PIN ao apresentador.</p></div>`);
+    screen(`<div class="center-fill"><div class="card entry">
+      <div class="logo big">Quiz<b>aoVivo</b></div>
+      <div class="muted">Sala ${fmtPin(s.pin)}${s.estado !== 'lobby' ? ' · jogo em andamento' : ''}</div>
+      <form id="f">
+        <input class="input" name="nome" maxlength="20" autocomplete="nickname" placeholder="Seu apelido" required>
+        ${err ? `<div class="err">${esc(err)}</div>` : ''}
+        <button class="btn pri lg block">Pronto!</button>
+      </form></div></div>`);
+    const f = $('#f');
+    f.nome.value = store.getItem('qav_ultimo_nome') || '';
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const nome = f.nome.value.trim().replace(/\s+/g, ' ');
+      if (!nome) return;
+      f.querySelector('button').disabled = true;
+      try {
+        me = await api.joinSession(s.id, nome);
+        store.setItem(kJog, me.id); store.setItem('qav_ultimo_nome', nome);
+        s = await api.getSession(s.id).catch(() => s);
+        begin();
+      } catch (err) { askName(isDup(err) ? 'Esse apelido já está em uso nesta sala. Escolha outro.' : errMsg(err)); }
+    };
+  }
+
+  function begin() {
+    prevPontos = me.pontos;
+    if (s.estado === 'pergunta') qStart = Date.parse(s.pergunta_iniciada_em) || Date.now();
+    onLeave(api.subscribe(s.id, {
+      onSession: ns => applySession(ns),
+      onPlayer: (type, row) => { if (me && row?.id === me.id && type !== 'DELETE') me = row; },
+    }));
+    // Rede de segurança: celular com tela bloqueada perde o realtime
+    const poll = setInterval(() => { api.getSession(s.id).then(applySession).catch(() => {}); }, 4000);
+    const vis = () => { if (!document.hidden) { api.getSession(s.id).then(applySession).catch(() => {}); keepAwake(); } };
+    document.addEventListener('visibilitychange', vis);
+    onLeave(() => clearInterval(poll));
+    onLeave(() => clearInterval(tick));
+    onLeave(() => document.removeEventListener('visibilitychange', vis));
+    onLeave(() => { try { wake?.release(); } catch {} });
+    keepAwake();
+    if (s.estado === 'resultado' || s.estado === 'final') refresh().then(render); else render();
+  }
+
+  async function keepAwake() { try { if ('wakeLock' in navigator && !document.hidden) wake = await navigator.wakeLock.request('screen'); } catch {} }
+  function saveAns() { store.setItem(kResp, JSON.stringify(myAns)); }
+
+  function applySession(ns) {
+    if (!ns || !me) return;
+    const old = s; s = ns;
+    if (ns.estado + '|' + ns.pergunta_id === renderedKey) return;
+    if (ns.estado === 'pergunta' && (old.estado !== 'pergunta' || old.pergunta_id !== ns.pergunta_id)) {
+      qStart = Date.now(); prevPontos = me.pontos;
+      try { navigator.vibrate?.(70); } catch {}
+    }
+    if (ns.estado === 'resultado' || ns.estado === 'final') refresh().then(render); else render();
+  }
+
+  async function refresh() {
+    try {
+      const m = await api.getPlayer(me.id);
+      if (!m) { // removido pelo apresentador
+        store.removeItem(kJog); me = null; clearPage(); askName('Você foi removido da sala. Entre novamente, se quiser.'); return;
+      }
+      me = m;
+      players = (await api.listPlayers(s.id)).sort((a, b) => b.pontos - a.pontos || a.created_at.localeCompare(b.created_at));
+    } catch {}
+  }
+
+  function headHtml() { return `<div class="p-top"><span class="p-name">${esc(me.nome)}</span><span class="p-pts">${s.estado === 'pergunta' ? prevPontos : me.pontos} pts</span></div>`; }
+  function timeLeft() { return s.pergunta_atual.tempo - (Date.now() - (qStart || Date.now())) / 1000; }
+  function timeoutView() { return `<div class="center-fill"><div class="big-emoji">⏰</div><h2>Tempo esgotado</h2><p class="muted">Aguarde o resultado.</p></div>`; }
+
+  function render() {
+    if (!me) return;
+    clearInterval(tick);
+    renderedKey = s.estado + '|' + s.pergunta_id;
+    if (s.estado === 'lobby') {
+      screen(headHtml() + `<div class="center-fill"><div class="big-emoji">🎉</div><h2>Você está dentro!</h2><p class="muted">Procure seu nome na tela.<br>Aguarde o apresentador começar…</p><div class="dots"><i></i><i></i><i></i></div></div>`);
+    } else if (s.estado === 'pergunta') {
+      const q = s.pergunta_atual, mine = myAns[s.pergunta_id];
+      if (mine != null) {
+        screen(headHtml() + `<div class="center-fill"><div class="sent bg-c${mine}">${LET[mine]}</div><h2>Resposta enviada!</h2><p class="muted">Aguarde o resultado…</p><div class="dots"><i></i><i></i><i></i></div></div>`);
+      } else if (timeLeft() <= 0) {
+        screen(headHtml() + timeoutView());
+      } else {
+        screen(headHtml() + `
+          <div class="p-q"><div class="p-meta"><span>Pergunta ${q.indice + 1}/${q.total}</span><span class="p-timer" id="ptimer">${Math.ceil(timeLeft())}</span></div>
+          <div class="p-text">${esc(q.texto)}</div></div>
+          <div class="opts n${q.opcoes.length}">${q.opcoes.map((o, j) => `<button class="opt bg-c${j}" data-o="${j}"><span class="let">${LET[j]}</span><span class="ot">${esc(o)}</span></button>`).join('')}</div>`);
+        app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => answer(+b.dataset.o));
+        tick = setInterval(() => {
+          const l = timeLeft(), el = $('#ptimer');
+          if (l <= 0) { clearInterval(tick); if (myAns[s.pergunta_id] == null) screen(headHtml() + timeoutView()); return; }
+          if (el) { el.textContent = Math.ceil(l); el.classList.toggle('low', l <= 5); }
+        }, 250);
+      }
+    } else if (s.estado === 'resultado') {
+      const q = s.pergunta_atual, mine = myAns[s.pergunta_id];
+      const pos = players.findIndex(p => p.id === me.id) + 1;
+      const posTxt = pos ? `<p class="pos-txt">Você está em <b>${pos}º</b> de ${players.length}</p>` : '';
+      const certa = q.correta >= 0 ? `<p class="correct-line">Resposta certa: <span class="let bg-c${q.correta}">${LET[q.correta]}</span> ${esc(q.opcoes[q.correta])}</p>` : '';
+      if (mine == null) screen(headHtml() + `<div class="center-fill result"><div class="big-emoji">😶</div><h2>Sem resposta</h2>${certa}${posTxt}</div>`, 'st-none');
+      else if (mine === q.correta) screen(headHtml() + `<div class="center-fill result"><div class="big-emoji">✅</div><h2>Correto!</h2><div class="delta">+${Math.max(0, me.pontos - prevPontos)}</div>${posTxt}</div>`, 'st-ok');
+      else screen(headHtml() + `<div class="center-fill result"><div class="big-emoji">❌</div><h2>Não foi dessa vez</h2>${certa}${posTxt}</div>`, 'st-bad');
+    } else if (s.estado === 'final') {
+      const pos = players.findIndex(p => p.id === me.id) + 1;
+      const medal = ['🥇', '🥈', '🥉'][pos - 1] || '🏁';
+      screen(headHtml() + `<div class="center-fill"><div class="big-emoji">${medal}</div><h2>Fim de jogo!</h2>${pos ? `<div class="final-pos">${pos}º lugar</div>` : ''}<p class="muted">${me.pontos} pontos · ${me.acertos} acerto(s)</p></div>`);
+    }
+  }
+
+  async function answer(j) {
+    const pid = s.pergunta_id;
+    if (myAns[pid] != null) return;
+    myAns[pid] = j; saveAns(); render();
+    try { await api.submitAnswer({ sessao_id: s.id, pergunta_id: pid, jogador_id: me.id, opcao: j }); }
+    catch (e) {
+      if (isDup(e)) return;
+      delete myAns[pid]; saveAns();
+      const m = errMsg(e);
+      if (/esgotado|encerrad/i.test(m)) { qStart = Date.now() - (s.pergunta_atual.tempo + 1) * 1000; render(); }
+      else { toast('Não foi possível enviar. Toque de novo.', 'bad'); render(); }
+    }
+  }
+}
+
+/* ===== Início ===== */
+(function init() {
+  if (USE_SUPABASE) {
+    if (!window.supabase) { app.innerHTML = '<div class="center-screen"><div class="card">Não foi possível carregar a biblioteca do Supabase. Verifique a conexão.</div></div>'; return; }
+    api = makeSupabaseApi();
+  } else api = makeLocalApi();
+  route();
+})();
+</script>
+</body>
+</html>
