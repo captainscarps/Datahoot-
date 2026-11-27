@@ -103,6 +103,27 @@ textarea.input{resize:vertical;min-height:64px}
 .uname{font-weight:800}
 .sel-s{width:auto;padding:.45em .6em;font-size:14px}
 
+/* Modo anônimo */
+.tag{display:inline-block;font-size:.72rem;font-weight:800;padding:.15em .55em;border-radius:99px;background:#2a1a4d;color:#c9a6ff;border:1px solid #4b2d86;vertical-align:middle}
+.switch-row{display:flex;gap:12px;align-items:flex-start;cursor:pointer;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg2);line-height:1.4}
+.switch-row input{position:absolute;opacity:0;pointer-events:none}
+.switch{flex:none;width:44px;height:26px;border-radius:99px;background:#3a3f6b;position:relative;transition:.2s;margin-top:2px}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}
+.switch-row input:checked+.switch{background:var(--pri)}
+.switch-row input:checked+.switch::after{left:21px}
+.switch-row input:focus-visible+.switch{outline:2px solid var(--pri2)}
+.anon-box{display:flex;gap:16px;align-items:center;font-size:1.05rem;line-height:1.5}
+.result-grid.solo{grid-template-columns:1fr}
+.resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:14px}
+.rq-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px}
+.rq-head b{flex:1;min-width:180px}
+.rq-row{display:grid;grid-template-columns:auto minmax(80px,1.2fr) 2fr auto;gap:10px;align-items:center;padding:4px 0;opacity:.75}
+.rq-row.win{opacity:1;font-weight:800}
+.rq-lab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rq-track{height:12px;background:var(--bg2);border-radius:99px;overflow:hidden}
+.rq-fill{display:block;height:100%;border-radius:99px}
+.rq-v{font-variant-numeric:tabular-nums;white-space:nowrap}
+
 /* Editor */
 .qedit{margin-top:14px;transition:box-shadow .2s}
 .qedit.has-error{box-shadow:0 0 0 2px var(--bad)}
@@ -270,6 +291,7 @@ function errMsg(e) {
   if (/Invalid login/i.test(m)) return 'Usuário ou senha inválidos.';
   if (/row-level security/i.test(m)) return 'Ação não permitida (sem permissão ou sala encerrada).';
   if (/User already registered/i.test(m)) return 'Esse usuário já existe.';
+  if (/anonimo/i.test(m) && /column|schema cache/i.test(m)) return 'Falta atualizar o banco: rode supabase/migrations/20261127230000_modo_anonimo.sql no SQL Editor.';
   if (/Failed to fetch|NetworkError/i.test(m)) return 'Sem conexão com o servidor. Tente novamente.';
   return m;
 }
@@ -329,7 +351,7 @@ function makeSupabaseApi() {
     async removeUser(id) { must(await sb.from('apresentadores').delete().eq('user_id', id)); },
     async setPassword(id, senha) { must(await sb.rpc('qav_definir_senha', { p_user: id, p_senha: senha })); },
     async listQuizzes() {
-      const rows = must(await sb.from('quizzes').select('id,titulo,descricao,updated_at,perguntas(count)').order('updated_at', { ascending: false }));
+      const rows = must(await sb.from('quizzes').select('*,perguntas(count)').order('updated_at', { ascending: false }));
       return rows.map(q => ({ ...q, total: q.perguntas?.[0]?.count ?? 0 }));
     },
     async getQuiz(id) {
@@ -337,7 +359,7 @@ function makeSupabaseApi() {
       q.perguntas.sort((a, b) => a.ordem - b.ordem); return q;
     },
     async saveQuiz(quiz) {
-      const base = { titulo: quiz.titulo, descricao: quiz.descricao, updated_at: nowIso() };
+      const base = { titulo: quiz.titulo, descricao: quiz.descricao, anonimo: !!quiz.anonimo, updated_at: nowIso() };
       let id = quiz.id;
       if (id) must(await sb.from('quizzes').update(base).eq('id', id));
       else id = must(await sb.from('quizzes').insert(base).select('id').single()).id;
@@ -353,10 +375,10 @@ function makeSupabaseApi() {
       return id;
     },
     async deleteQuiz(id) { must(await sb.from('quizzes').delete().eq('id', id)); },
-    async createSession(quizId) {
+    async createSession(quizId, anonimo = false) {
       for (let i = 0; i < 6; i++) {
         const pin = String(Math.floor(100000 + Math.random() * 900000));
-        const { data, error } = await sb.from('sessoes').insert({ quiz_id: quizId, pin, estado: 'lobby' }).select().single();
+        const { data, error } = await sb.from('sessoes').insert({ quiz_id: quizId, pin, estado: 'lobby', anonimo: !!anonimo }).select().single();
         if (!error) return data;
         if (!isDup(error)) throw error;
       }
@@ -370,6 +392,7 @@ function makeSupabaseApi() {
     async getPlayer(id) { return must(await sb.from('jogadores').select('*').eq('id', id).maybeSingle()); },
     async removePlayer(id) { must(await sb.from('jogadores').delete().eq('id', id)); },
     async submitAnswer(r) { must(await sb.from('respostas').insert(r)); },
+    async listSessionAnswers(sessao_id) { return must(await sb.from('respostas').select('pergunta_id,opcao,correta').eq('sessao_id', sessao_id)); },
     async listAnswers(sessao_id, pergunta_id) {
       return must(await sb.from('respostas').select('jogador_id,opcao,correta,pontos,pergunta_id').eq('sessao_id', sessao_id).eq('pergunta_id', pergunta_id));
     },
@@ -453,8 +476,8 @@ function makeLocalApi() {
     },
     async saveQuiz(quiz) {
       sync(); let id = quiz.id; const t = nowIso();
-      if (id) Object.assign(db.quizzes.find(q => q.id === id), { titulo: quiz.titulo, descricao: quiz.descricao, updated_at: t });
-      else { id = uuid(); db.quizzes.push({ id, titulo: quiz.titulo, descricao: quiz.descricao, created_at: t, updated_at: t }); }
+      if (id) Object.assign(db.quizzes.find(q => q.id === id), { titulo: quiz.titulo, descricao: quiz.descricao, anonimo: !!quiz.anonimo, updated_at: t });
+      else { id = uuid(); db.quizzes.push({ id, titulo: quiz.titulo, descricao: quiz.descricao, anonimo: !!quiz.anonimo, created_at: t, updated_at: t }); }
       const keep = new Set(quiz.perguntas.filter(p => p.id).map(p => p.id));
       db.perguntas = db.perguntas.filter(p => p.quiz_id !== id || keep.has(p.id));
       quiz.perguntas.forEach((p, i) => {
@@ -468,10 +491,10 @@ function makeLocalApi() {
       sync(); db.quizzes = db.quizzes.filter(q => q.id !== id); db.perguntas = db.perguntas.filter(p => p.quiz_id !== id);
       commit([]); return out(null);
     },
-    async createSession(quizId) {
+    async createSession(quizId, anonimo = false) {
       sync(); let pin;
       do { pin = String(Math.floor(100000 + Math.random() * 900000)); } while (db.sessoes.some(s => s.pin === pin));
-      const s = { id: uuid(), quiz_id: quizId, pin, estado: 'lobby', pergunta_indice: -1, pergunta_id: null, pergunta_atual: null, pergunta_iniciada_em: null, created_at: nowIso() };
+      const s = { id: uuid(), quiz_id: quizId, pin, estado: 'lobby', anonimo: !!anonimo, pergunta_indice: -1, pergunta_id: null, pergunta_atual: null, pergunta_iniciada_em: null, created_at: nowIso() };
       db.sessoes.push(s); commit([]); return out(s);
     },
     async getSession(id) { sync(); const s = db.sessoes.find(s => s.id === id); return s ? out(s) : fail('Sessão não encontrada'); },
@@ -514,6 +537,7 @@ function makeLocalApi() {
       commit([{ table: 'respostas', type: 'INSERT', row }, { table: 'jogadores', type: 'UPDATE', row: j }]);
       return out(null);
     },
+    async listSessionAnswers(sessao_id) { sync(); return out(db.respostas.filter(r => r.sessao_id === sessao_id)); },
     async listAnswers(sessao_id, pergunta_id) { sync(); return out(db.respostas.filter(r => r.sessao_id === sessao_id && r.pergunta_id === pergunta_id)); },
     subscribe(sessaoId, h, { answers = false } = {}) {
       const fn = ev => {
@@ -688,9 +712,9 @@ async function pageHome() {
       <div class="card quiz-card">
         <div class="qc-title">${esc(q.titulo)}</div>
         ${q.descricao ? `<div class="muted small">${esc(q.descricao)}</div>` : ''}
-        <div class="muted small">${q.total} pergunta${q.total === 1 ? '' : 's'}</div>
+        <div class="muted small">${q.total} pergunta${q.total === 1 ? '' : 's'}${q.anonimo ? ' · <span class="tag">Anônimo</span>' : ''}</div>
         <div class="qc-actions">
-          <button class="btn pri" data-play="${q.id}" ${q.total ? '' : 'disabled'}>▶ Apresentar</button>
+          <button class="btn pri" data-play="${q.id}" data-anon="${q.anonimo ? 1 : 0}" ${q.total ? '' : 'disabled'}>▶ Apresentar</button>
           <a class="btn" href="#/editar/${q.id}">Editar</a>
           <button class="btn ghost danger" data-del="${q.id}">Excluir</button>
         </div>
@@ -698,7 +722,7 @@ async function pageHome() {
     : `<div class="card empty"><p>Nenhum quiz ainda.</p><a class="btn pri" href="#/editar/novo">Criar o primeiro</a></div>`}`;
   app.querySelectorAll('[data-play]').forEach(b => b.onclick = async () => {
     b.disabled = true;
-    try { const s = await api.createSession(b.dataset.play); location.hash = '#/apresentar/' + s.id; }
+    try { const s = await api.createSession(b.dataset.play, b.dataset.anon === '1'); location.hash = '#/apresentar/' + s.id; }
     catch (e) { toast(errMsg(e), 'bad'); b.disabled = false; }
   });
   app.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
@@ -714,6 +738,7 @@ async function pageEditor(id) {
   let quiz;
   try { quiz = id ? await api.getQuiz(id) : { titulo: '', descricao: '', perguntas: [blank()] }; }
   catch (e) { $('#main').innerHTML = `<p>${esc(errMsg(e))}</p><a class="btn" href="#/">Voltar</a>`; return; }
+  quiz.anonimo = !!quiz.anonimo;
   quiz.perguntas = quiz.perguntas.map(p => ({ id: p.id, texto: p.texto, tempo: nearestTempo(p.tempo), correta: p.correta, opcoes: [...p.opcoes, '', '', '', ''].slice(0, 4) }));
   let dirty = false;
   const m = $('#main');
@@ -726,7 +751,12 @@ async function pageEditor(id) {
       </div>
       <div class="card">
         <div class="field"><label>Título</label><input class="input" data-k="titulo" value="${esc(quiz.titulo)}" placeholder="Ex.: Integração de novos colaboradores" maxlength="120"></div>
-        <div class="field" style="margin:0"><label>Descrição (opcional)</label><input class="input" data-k="descricao" value="${esc(quiz.descricao || '')}" maxlength="200"></div>
+        <div class="field"><label>Descrição (opcional)</label><input class="input" data-k="descricao" value="${esc(quiz.descricao || '')}" maxlength="200"></div>
+        <label class="switch-row">
+          <input type="checkbox" data-k="anonimo" ${quiz.anonimo ? 'checked' : ''}>
+          <span class="switch"></span>
+          <span><b>Modo anônimo</b><br><span class="muted small">Os participantes entram sem digitar nome. Não há pontuação nem ranking: o telão mostra só quantas pessoas escolheram cada alternativa.</span></span>
+        </label>
       </div>
       ${quiz.perguntas.map((p, i) => `
         <div class="card qedit" data-q="${i}">
@@ -757,7 +787,7 @@ async function pageEditor(id) {
 
   m.oninput = e => {
     const t = e.target; dirty = true;
-    if (t.dataset.k) { quiz[t.dataset.k] = t.value; return; }
+    if (t.dataset.k) { quiz[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value; return; }
     const card = t.closest('[data-q]'); if (!card) return;
     const p = quiz.perguntas[+card.dataset.q];
     if (t.dataset.f === 'texto') p.texto = t.value;
@@ -806,7 +836,7 @@ async function pageEditor(id) {
     }
     m.querySelectorAll('[data-act=save]').forEach(b => b.disabled = true);
     try {
-      await api.saveQuiz({ id: quiz.id, titulo: quiz.titulo.trim(), descricao: (quiz.descricao || '').trim(), perguntas });
+      await api.saveQuiz({ id: quiz.id, titulo: quiz.titulo.trim(), descricao: (quiz.descricao || '').trim(), anonimo: !!quiz.anonimo, perguntas });
       dirty = false; toast('Quiz salvo!', 'ok'); location.hash = '#/';
     } catch (e) { toast(errMsg(e), 'bad'); m.querySelectorAll('[data-act=save]').forEach(b => b.disabled = false); }
   }
@@ -868,6 +898,9 @@ async function pageHost(sessaoId) {
   const joinUrl = location.origin + location.pathname + '?sala=' + s.pin;
   const total = quiz.perguntas.length;
   const curQ = () => quiz.perguntas.find(p => p.id === s.pergunta_id);
+  const anon = !!s.anonimo;
+  let allAnswers = [];
+  if (anon && s.estado === 'final') allAnswers = await api.listSessionAnswers(s.id).catch(() => []);
 
   onLeave(api.subscribe(s.id, {
     onSession: async ns => {
@@ -875,6 +908,7 @@ async function pageHost(sessaoId) {
       if (s.estado + '|' + s.pergunta_id === renderedKey) return;
       if (s.pergunta_id) answers = mapAnswers(await api.listAnswers(s.id, s.pergunta_id).catch(() => []));
       if (s.estado === 'resultado' || s.estado === 'final') { players = await api.listPlayers(s.id).catch(() => players); sortPlayers(); }
+      if (anon && s.estado === 'final') allAnswers = await api.listSessionAnswers(s.id).catch(() => allAnswers);
       qStart = null; render();
     },
     onPlayer: (type, row) => {
@@ -924,7 +958,7 @@ async function pageHost(sessaoId) {
       <div class="row gap-s">
         ${playing ? `<span class="pin-mini">PIN <b>${fmtPin(s.pin)}</b></span><button class="icon" data-act="qr" title="Mostrar QR code">▦</button>` : ''}
         <button class="icon" data-act="fs" title="Tela cheia (F)">⛶</button>
-        ${s.estado !== 'final' && s.estado !== 'lobby' ? '<button class="icon danger" data-act="end" title="Encerrar e ir ao pódio">■</button>' : ''}
+        ${s.estado !== 'final' && s.estado !== 'lobby' ? `<button class="icon danger" data-act="end" title="${anon ? 'Encerrar e ver o resumo' : 'Encerrar e ir ao pódio'}">■</button>` : ''}
       </div></div>`;
   }
 
@@ -947,8 +981,9 @@ async function pageHost(sessaoId) {
           <div><span class="count" id="pcount">0</span> <span class="muted">participante(s)</span></div>
           <button class="btn pri lg" id="primary" data-act="start">Começar ▶</button>
         </div>
-        <div class="chips" id="chips"></div>
-        <div class="muted small hint">Toque em um nome para remover.</div>
+        ${anon
+          ? `<div class="card anon-box"><div class="big-emoji">👥</div><div><b>Sala anônima</b><br><span class="muted">Ninguém precisa digitar nome. O telão vai mostrar quantas pessoas escolheram cada alternativa, sem ranking.</span></div></div>`
+          : `<div class="chips" id="chips"></div><div class="muted small hint">Toque em um nome para remover.</div>`}
       </div>
     </div>`;
   }
@@ -977,7 +1012,7 @@ async function pageHost(sessaoId) {
     return `<div class="stage">
       <div class="q-meta"><span class="pill">Pergunta ${q.indice + 1} de ${q.total}</span></div>
       <div class="host-q sm">${esc(q.texto)}</div>
-      <div class="result-grid">
+      <div class="result-grid ${anon ? 'solo' : ''}">
         <div class="bars-wrap">
           <div class="bars">${q.opcoes.map((o, j) => `
             <div class="bar ${j === q.correta ? 'win' : 'dim'}">
@@ -988,13 +1023,14 @@ async function pageHost(sessaoId) {
           <div class="correct-ans"><span class="let bg-c${q.correta}">${LET[q.correta]}</span>${esc(q.opcoes[q.correta])}</div>
           <div class="muted">${n} resposta(s) · <b class="ok-t">${pct}% acertaram</b></div>
         </div>
-        <div class="card"><div class="rank-title">Ranking</div>${rankList(players.slice(0, 5))}</div>
+        ${anon ? '' : `<div class="card"><div class="rank-title">Ranking</div>${rankList(players.slice(0, 5))}</div>`}
       </div>
-      <div class="actions"><span></span><button class="btn pri lg" id="primary" data-act="next">${last ? 'Ver pódio 🏆' : 'Próxima pergunta ▶'}</button></div>
+      <div class="actions"><span></span><button class="btn pri lg" id="primary" data-act="next">${last ? (anon ? 'Ver resumo 📊' : 'Ver pódio 🏆') : 'Próxima pergunta ▶'}</button></div>
     </div>`;
   }
 
   function vFinal() {
+    if (anon) return vResumo();
     const pod = (p, n) => `<div class="pod p${n}"><div class="pod-name">${p ? esc(p.nome) : '—'}</div><div class="pod-pts">${p ? p.pontos + ' pts' : ''}</div><div class="pod-block">${n}º</div></div>`;
     return `<div class="stage">
       <h1 class="final-title">Pódio 🏆</h1>
@@ -1003,6 +1039,38 @@ async function pageHost(sessaoId) {
       <div class="actions">
         <a class="btn" href="#/">← Início</a>
         <div class="row gap-s"><button class="btn" data-act="csv">Exportar ranking (CSV)</button><button class="btn pri" data-act="again">Jogar de novo</button></div>
+      </div>
+    </div>`;
+  }
+
+  // Resumo do modo anônimo: distribuição de respostas por pergunta
+  function resumoDados() {
+    return quiz.perguntas.map(p => {
+      const counts = p.opcoes.map(() => 0);
+      allAnswers.filter(a => a.pergunta_id === p.id).forEach(a => { if (counts[a.opcao] != null) counts[a.opcao]++; });
+      const n = counts.reduce((x, y) => x + y, 0);
+      return { p, counts, n, pct: n ? Math.round((counts[p.correta] || 0) / n * 100) : 0 };
+    });
+  }
+  function vResumo() {
+    const dados = resumoDados();
+    return `<div class="stage">
+      <h1 class="final-title">Resumo 📊</h1>
+      <p class="muted" style="text-align:center;margin:-8px 0 0">${players.length} participante(s) · ${dados.filter(d => d.n).length} de ${dados.length} pergunta(s) respondida(s)</p>
+      <div class="resumo">${dados.map(({ p, counts, n, pct }, i) => `
+        <div class="card rq">
+          <div class="rq-head"><span class="pill">${i + 1}</span><b>${esc(p.texto)}</b><span class="muted small rq-n">${n} resp. · <b class="ok-t">${pct}% acertaram</b></span></div>
+          ${p.opcoes.map((o, j) => { const w = n ? Math.round(counts[j] / n * 100) : 0; return `
+            <div class="rq-row ${j === p.correta ? 'win' : ''}">
+              <span class="let bg-c${j}">${LET[j]}</span>
+              <span class="rq-lab">${esc(o)}${j === p.correta ? ' ✓' : ''}</span>
+              <span class="rq-track"><span class="rq-fill bg-c${j}" style="width:${w}%"></span></span>
+              <span class="rq-v">${counts[j]} <span class="muted small">(${w}%)</span></span>
+            </div>`; }).join('')}
+        </div>`).join('')}</div>
+      <div class="actions">
+        <a class="btn" href="#/">← Início</a>
+        <div class="row gap-s"><button class="btn" data-act="csv">Exportar resultado (CSV)</button><button class="btn pri" data-act="again">Apresentar de novo</button></div>
       </div>
     </div>`;
   }
@@ -1030,7 +1098,7 @@ async function pageHost(sessaoId) {
   function live() {
     if (s.estado === 'lobby') {
       const c = $('#pcount'); if (c) c.textContent = players.length;
-      const ch = $('#chips'); if (!ch) return;
+      const ch = $('#chips'); if (!ch) return; // sala anônima não lista nomes
       const byJoin = players.slice().sort((a, b) => a.created_at.localeCompare(b.created_at));
       ch.innerHTML = byJoin.map(p => { const isNew = !seen.has(p.id); seen.add(p.id); return `<button class="chip ${isNew ? 'new' : ''}" data-rm="${p.id}">${esc(p.nome)}</button>`; }).join('')
         || '<div class="muted waiting">Aguardando participantes…</div>';
@@ -1056,12 +1124,12 @@ async function pageHost(sessaoId) {
           await goTo(0); break;
         case 'reveal': await reveal(); break;
         case 'next': { const i = s.pergunta_indice + 1; if (i < total) await goTo(i); else await finish(); break; }
-        case 'end': if (confirm('Encerrar a sessão agora e mostrar o pódio?')) await finish(); break;
+        case 'end': if (confirm(anon ? 'Encerrar a sessão agora e mostrar o resumo?' : 'Encerrar a sessão agora e mostrar o pódio?')) await finish(); break;
         case 'fs': toggleFs(); break;
         case 'copy': await navigator.clipboard.writeText(joinUrl); toast('Link copiado!', 'ok'); break;
         case 'qr': showQr(); break;
         case 'csv': exportCsv(); break;
-        case 'again': { const ns = await api.createSession(quiz.id); location.hash = '#/apresentar/' + ns.id; break; }
+        case 'again': { const ns = await api.createSession(quiz.id, anon); location.hash = '#/apresentar/' + ns.id; break; }
       }
     } catch (e) { toast(errMsg(e), 'bad'); }
     finally { busy = false; if (b && document.contains(b)) b.disabled = false; }
@@ -1087,6 +1155,7 @@ async function pageHost(sessaoId) {
   async function finish() {
     s = await api.updateSession(s.id, { estado: 'final' });
     players = await api.listPlayers(s.id); sortPlayers();
+    if (anon) allAnswers = await api.listSessionAnswers(s.id);
     render();
   }
   function toggleFs() {
@@ -1100,11 +1169,14 @@ async function pageHost(sessaoId) {
     document.body.appendChild(ov);
   }
   function exportCsv() {
-    const rows = [['Posição', 'Nome', 'Pontos', 'Acertos'], ...players.map((p, i) => [i + 1, p.nome, p.pontos, p.acertos])];
+    const rows = anon
+      ? [['Nº', 'Pergunta', 'Respostas', 'A', 'B', 'C', 'D', 'Correta', '% acerto'],
+         ...resumoDados().map(({ p, counts, n, pct }, i) => [i + 1, p.texto, n, ...[0, 1, 2, 3].map(j => counts[j] ?? ''), LET[p.correta], pct + '%'])]
+      : [['Posição', 'Nome', 'Pontos', 'Acertos'], ...players.map((p, i) => [i + 1, p.nome, p.pontos, p.acertos])];
     const csv = '﻿' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = `ranking-${slug(quiz.titulo)}-${s.pin}.csv`; a.click();
+    a.download = `${anon ? 'resultado' : 'ranking'}-${slug(quiz.titulo)}-${s.pin}.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
@@ -1130,8 +1202,22 @@ async function pagePlayer(pinParam) {
   try { myAns = JSON.parse(store.getItem(kResp) || '{}'); } catch {}
   const saved = store.getItem(kJog);
   if (saved) me = await api.getPlayer(saved).catch(() => null);
-  if (!me) { store.removeItem(kJog); return askName(); }
+  if (!me) { store.removeItem(kJog); return s.anonimo ? joinAnon() : askName(); }
   begin();
+
+  // Sala anônima: entra direto, com um identificador interno no lugar do nome
+  async function joinAnon(tentativa = 0) {
+    if (s.estado === 'final') return askName();
+    try {
+      me = await api.joinSession(s.id, 'Anônimo ' + Math.random().toString(36).slice(2, 8));
+      store.setItem(kJog, me.id);
+      s = await api.getSession(s.id).catch(() => s);
+      begin();
+    } catch (err) {
+      if (isDup(err) && tentativa < 3) return joinAnon(tentativa + 1);
+      screen(`<div class="center-fill"><div class="big-emoji">⚠️</div><h2>Não foi possível entrar</h2><p class="muted">${esc(errMsg(err))}</p><button class="btn pri" onclick="location.reload()">Tentar de novo</button></div>`);
+    }
+  }
 
   function askPin(err) {
     screen(`<div class="center-fill"><div class="card entry">
@@ -1204,14 +1290,16 @@ async function pagePlayer(pinParam) {
     try {
       const m = await api.getPlayer(me.id);
       if (!m) { // removido pelo apresentador
-        store.removeItem(kJog); me = null; clearPage(); askName('Você foi removido da sala. Entre novamente, se quiser.'); return;
+        store.removeItem(kJog); me = null; clearPage(); s.anonimo ? joinAnon() : askName('Você foi removido da sala. Entre novamente, se quiser.'); return;
       }
       me = m;
       players = (await api.listPlayers(s.id)).sort((a, b) => b.pontos - a.pontos || a.created_at.localeCompare(b.created_at));
     } catch {}
   }
 
-  function headHtml() { return `<div class="p-top"><span class="p-name">${esc(me.nome)}</span><span class="p-pts">${s.estado === 'pergunta' ? prevPontos : me.pontos} pts</span></div>`; }
+  function headHtml() {
+    if (s.anonimo) return `<div class="p-top"><span class="p-name">Sala ${fmtPin(s.pin)}</span><span class="p-pts">👥 Anônimo</span></div>`;
+    return `<div class="p-top"><span class="p-name">${esc(me.nome)}</span><span class="p-pts">${s.estado === 'pergunta' ? prevPontos : me.pontos} pts</span></div>`; }
   function timeLeft() { return s.pergunta_atual.tempo - (Date.now() - (qStart || Date.now())) / 1000; }
   function timeoutView() { return `<div class="center-fill"><div class="big-emoji">⏰</div><h2>Tempo esgotado</h2><p class="muted">Aguarde o resultado.</p></div>`; }
 
@@ -1220,7 +1308,7 @@ async function pagePlayer(pinParam) {
     clearInterval(tick);
     renderedKey = s.estado + '|' + s.pergunta_id;
     if (s.estado === 'lobby') {
-      screen(headHtml() + `<div class="center-fill"><div class="big-emoji">🎉</div><h2>Você está dentro!</h2><p class="muted">Procure seu nome na tela.<br>Aguarde o apresentador começar…</p><div class="dots"><i></i><i></i><i></i></div></div>`);
+      screen(headHtml() + `<div class="center-fill"><div class="big-emoji">🎉</div><h2>Você está dentro!</h2><p class="muted">${s.anonimo ? 'Suas respostas são anônimas.' : 'Procure seu nome na tela.'}<br>Aguarde o apresentador começar…</p><div class="dots"><i></i><i></i><i></i></div></div>`);
     } else if (s.estado === 'pergunta') {
       const q = s.pergunta_atual, mine = myAns[s.pergunta_id];
       if (mine != null) {
@@ -1242,11 +1330,14 @@ async function pagePlayer(pinParam) {
     } else if (s.estado === 'resultado') {
       const q = s.pergunta_atual, mine = myAns[s.pergunta_id];
       const pos = players.findIndex(p => p.id === me.id) + 1;
-      const posTxt = pos ? `<p class="pos-txt">Você está em <b>${pos}º</b> de ${players.length}</p>` : '';
+      const posTxt = pos && !s.anonimo ? `<p class="pos-txt">Você está em <b>${pos}º</b> de ${players.length}</p>` : '';
       const certa = q.correta >= 0 ? `<p class="correct-line">Resposta certa: <span class="let bg-c${q.correta}">${LET[q.correta]}</span> ${esc(q.opcoes[q.correta])}</p>` : '';
       if (mine == null) screen(headHtml() + `<div class="center-fill result"><div class="big-emoji">😶</div><h2>Sem resposta</h2>${certa}${posTxt}</div>`, 'st-none');
-      else if (mine === q.correta) screen(headHtml() + `<div class="center-fill result"><div class="big-emoji">✅</div><h2>Correto!</h2><div class="delta">+${Math.max(0, me.pontos - prevPontos)}</div>${posTxt}</div>`, 'st-ok');
+      else if (mine === q.correta) screen(headHtml() + `<div class="center-fill result"><div class="big-emoji">✅</div><h2>Correto!</h2>${s.anonimo ? '' : `<div class="delta">+${Math.max(0, me.pontos - prevPontos)}</div>`}${posTxt}</div>`, 'st-ok');
       else screen(headHtml() + `<div class="center-fill result"><div class="big-emoji">❌</div><h2>Não foi dessa vez</h2>${certa}${posTxt}</div>`, 'st-bad');
+    } else if (s.estado === 'final' && s.anonimo) {
+      const total = s.pergunta_atual?.total;
+      screen(headHtml() + `<div class="center-fill"><div class="big-emoji">🙌</div><h2>Obrigado por participar!</h2><p class="muted">Você acertou ${me.acertos}${total ? ` de ${total}` : ''} pergunta(s).</p></div>`);
     } else if (s.estado === 'final') {
       const pos = players.findIndex(p => p.id === me.id) + 1;
       const medal = ['🥇', '🥈', '🥉'][pos - 1] || '🏁';

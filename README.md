@@ -18,6 +18,7 @@ Abra o `index.html` no navegador, sem configurar nada. Ele roda com os dados sal
 1. **Rode as migrations.** No **SQL Editor** do Supabase, rode na ordem os arquivos de `supabase/migrations/`:
    1. `20261127000000_datahoot.sql`: tabelas do jogo, pontuação e tempo real.
    2. `20261127200000_usuarios_admin.sql`: lista de acesso e área de usuários.
+   3. `20261127230000_modo_anonimo.sql`: opção de modo anônimo.
 
    Os dois podem ser rodados de novo sem problema. Se a integração GitHub do Supabase estiver ativa, ela aplica as migrations sozinha.
 2. **Crie o primeiro administrador.** Vá em **Authentication → Users → Add user**, informe e-mail e senha e marque *Auto Confirm User*. Quem já existia nessa lista quando a segunda migration rodou virou administrador automaticamente. Se você criar o primeiro usuário depois, rode a segunda migration de novo.
@@ -28,6 +29,14 @@ Abra o `index.html` no navegador, sem configurar nada. Ele roda com os dados sal
    Mesmo com o cadastro aberto, uma conta criada fora do app **não acessa nada**, porque só entra quem está na lista de acesso.
 4. **Preencha o `config.js`** com a *Project URL* e a chave *publishable* ou *anon*. Nunca use a chave *secret* ou *service_role*.
 5. **Publique.** O GitHub Pages serve a `main` em `https://captainscarps.github.io/Datahoot-/`.
+
+## Modo anônimo
+
+No cadastro do quiz, ligue **Modo anônimo** quando não quiser pedir o nome de ninguém. É útil para enquetes ou temas sensíveis.
+- Quem escaneia o QR entra direto, sem digitar nada.
+- O telão mostra quantas pessoas estão na sala e, a cada pergunta, quantas escolheram cada alternativa. Não aparecem pontuação, ranking nem pódio.
+- No fim aparece um **resumo** com a distribuição de respostas de todas as perguntas, que pode ser exportado em CSV.
+- Cada celular vê só se acertou ou errou e, no fim, quantas acertou.
 
 ## Usuários (somente administradores)
 
