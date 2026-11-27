@@ -5,6 +5,6 @@
  * Nunca coloque aqui a chave secret / service_role.
  */
 window.DATAHOOT_CONFIG = {
-  SUPABASE_URL: '',       // ex.: 'https://abcdefgh.supabase.co'
-  SUPABASE_ANON_KEY: '',  // ex.: 'sb_publishable_...'
+  SUPABASE_URL: 'https://tkwsjswfcprhywuefvrx.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_ilTYTWNGnuAeMTaalB2Wyw_8KQSUokA',
 };
